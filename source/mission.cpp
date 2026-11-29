@@ -42,11 +42,22 @@ void Mission::setDescription(const QString &description) { m_description = descr
 bool Mission::ajouter()
 {
     QSqlQuery query;
-    // L'ID est genere automatiquement par le trigger trg_mission_bi
-    query.prepare("INSERT INTO MISSION (INTITULE, TYPE_INTERVENTION, LIEU, DATE_MISSION, "
-                  "PRIORITE, ETAT, DESCRIPTION) "
-                  "VALUES (:intitule, :type, :lieu, TO_DATE(:date, 'YYYY-MM-DD'), "
-                  ":priorite, :etat, :desc)");
+
+    if (m_id > 0) {
+        // ID fourni manuellement par l'utilisateur
+        query.prepare("INSERT INTO MISSION (ID_MISSION, INTITULE, TYPE_INTERVENTION, LIEU, DATE_MISSION, "
+                      "PRIORITE, ETAT, DESCRIPTION) "
+                      "VALUES (:id, :intitule, :type, :lieu, TO_DATE(:date, 'YYYY-MM-DD'), "
+                      ":priorite, :etat, :desc)");
+        query.bindValue(":id", m_id);
+    } else {
+        // ID auto-genere par le trigger Oracle (SEQ_MISSION)
+        query.prepare("INSERT INTO MISSION (INTITULE, TYPE_INTERVENTION, LIEU, DATE_MISSION, "
+                      "PRIORITE, ETAT, DESCRIPTION) "
+                      "VALUES (:intitule, :type, :lieu, TO_DATE(:date, 'YYYY-MM-DD'), "
+                      ":priorite, :etat, :desc)");
+    }
+
     query.bindValue(":intitule", m_intitule);
     query.bindValue(":type", m_typeIntervention);
     query.bindValue(":lieu", m_lieu);

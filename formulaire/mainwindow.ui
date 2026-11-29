@@ -452,7 +452,10 @@ Station Management</string>
               <item>
                <widget class="QLineEdit" name="lineId">
                 <property name="placeholderText">
-                 <string>Auto-genere</string>
+                 <string>Entrez l'ID</string>
+                </property>
+                <property name="readOnly">
+                 <bool>false</bool>
                 </property>
                 <property name="styleSheet">
                  <string notr="true">QLineEdit { border: 1px solid #D0D0D0; border-radius: 4px; padding: 6px 10px; background-color: #F9F9F9; font-size: 12px; font-family: Arial; } QLineEdit:focus { border: 2px solid #1F4E79; background-color: #FFFFFF; }</string>

@@ -16,6 +16,8 @@
 #include <QtCharts/QPieSeries>
 #include <QtCharts/QChart>
 #include <QtCharts/QPieSlice>
+#include <QRegularExpression>
+#include <QIntValidator>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -24,8 +26,6 @@ MainWindow::MainWindow(QWidget *parent)
 {
     ui->setupUi(this);
     ui->dateEdit->setDate(QDate::currentDate());
-    // Rendre lineId en lecture seule (ID auto-genere)
-    ui->lineId->setReadOnly(true);
 
     // Creer le graphique dans le placeholder
     mettreAJourGraphique();
@@ -49,25 +49,168 @@ void MainWindow::on_btnMissions_clicked()
     mettreAJourGraphique();
 }
 
+// --- Controle de saisie : styles visuels ---
+void MainWindow::setStyleValide(QWidget *widget)
+{
+    widget->setStyleSheet(
+        "border: 2px solid #27AE60; border-radius: 4px; padding: 6px 10px; "
+        "background-color: #F0FFF0; font-size: 12px; font-family: Arial;"
+    );
+}
+
+void MainWindow::setStyleInvalide(QWidget *widget)
+{
+    widget->setStyleSheet(
+        "border: 2px solid #DC3C2D; border-radius: 4px; padding: 6px 10px; "
+        "background-color: #FDE8E8; font-size: 12px; font-family: Arial;"
+    );
+}
+
+void MainWindow::resetStylesFormulaire()
+{
+    QString styleNormal =
+        "border: 1px solid #D0D0D0; border-radius: 4px; padding: 6px 10px; "
+        "background-color: #F9F9F9; font-size: 12px; font-family: Arial;";
+    ui->lineId->setStyleSheet(styleNormal);
+    ui->lineIntitule->setStyleSheet(styleNormal);
+    ui->lineLieu->setStyleSheet(styleNormal);
+    ui->textDescription->setStyleSheet(styleNormal);
+}
+
+// --- Controle de saisie : validation globale ---
+bool MainWindow::validerFormulaire(bool idObligatoire)
+{
+    bool valide = true;
+    QString erreurs;
+    resetStylesFormulaire();
+
+    // --- Controle ID ---
+    QString idText = ui->lineId->text().trimmed();
+    if (idObligatoire) {
+        // Pour modifier/supprimer : ID obligatoire
+        if (idText.isEmpty()) {
+            erreurs += "• L'ID est obligatoire pour cette operation.\n";
+            setStyleInvalide(ui->lineId);
+            valide = false;
+        } else {
+            bool ok;
+            int id = idText.toInt(&ok);
+            if (!ok || id <= 0) {
+                erreurs += "• L'ID doit etre un nombre entier positif.\n";
+                setStyleInvalide(ui->lineId);
+                valide = false;
+            } else {
+                setStyleValide(ui->lineId);
+            }
+        }
+    } else {
+        // Pour ajouter : ID optionnel, mais s'il est saisi il doit etre valide
+        if (!idText.isEmpty()) {
+            bool ok;
+            int id = idText.toInt(&ok);
+            if (!ok || id <= 0) {
+                erreurs += "• L'ID doit etre un nombre entier positif (ou laissez vide pour auto-generation).\n";
+                setStyleInvalide(ui->lineId);
+                valide = false;
+            } else {
+                setStyleValide(ui->lineId);
+            }
+        }
+    }
+
+    // --- Controle Intitule ---
+    QString intitule = ui->lineIntitule->text().trimmed();
+    if (intitule.isEmpty()) {
+        erreurs += "• L'intitule de la mission est obligatoire.\n";
+        setStyleInvalide(ui->lineIntitule);
+        valide = false;
+    } else if (intitule.length() < 3) {
+        erreurs += "• L'intitule doit contenir au moins 3 caracteres.\n";
+        setStyleInvalide(ui->lineIntitule);
+        valide = false;
+    } else if (intitule.length() > 200) {
+        erreurs += "• L'intitule ne doit pas depasser 200 caracteres.\n";
+        setStyleInvalide(ui->lineIntitule);
+        valide = false;
+    } else {
+        // Verifier qu'il ne contient pas uniquement des chiffres
+        QRegularExpression reChiffresSeuls("^[0-9]+$");
+        if (reChiffresSeuls.match(intitule).hasMatch()) {
+            erreurs += "• L'intitule ne peut pas etre compose uniquement de chiffres.\n";
+            setStyleInvalide(ui->lineIntitule);
+            valide = false;
+        } else {
+            setStyleValide(ui->lineIntitule);
+        }
+    }
+
+    // --- Controle Lieu ---
+    QString lieu = ui->lineLieu->text().trimmed();
+    if (lieu.isEmpty()) {
+        erreurs += "• Le lieu de la mission est obligatoire.\n";
+        setStyleInvalide(ui->lineLieu);
+        valide = false;
+    } else if (lieu.length() < 3) {
+        erreurs += "• Le lieu doit contenir au moins 3 caracteres.\n";
+        setStyleInvalide(ui->lineLieu);
+        valide = false;
+    } else if (lieu.length() > 200) {
+        erreurs += "• Le lieu ne doit pas depasser 200 caracteres.\n";
+        setStyleInvalide(ui->lineLieu);
+        valide = false;
+    } else {
+        setStyleValide(ui->lineLieu);
+    }
+
+    // --- Controle Date ---
+    QDate dateMission = ui->dateEdit->date();
+    QDate aujourdhui = QDate::currentDate();
+    // La date ne doit pas etre trop ancienne (plus de 1 an)
+    if (dateMission < aujourdhui.addYears(-1)) {
+        erreurs += "• La date de mission ne peut pas etre anterieure de plus d'un an.\n";
+        valide = false;
+    }
+
+    // --- Controle Description ---
+    QString description = ui->textDescription->toPlainText().trimmed();
+    if (description.length() > 500) {
+        erreurs += "• La description ne doit pas depasser 500 caracteres (" +
+                   QString::number(description.length()) + "/500).\n";
+        setStyleInvalide(ui->textDescription);
+        valide = false;
+    } else if (!description.isEmpty()) {
+        setStyleValide(ui->textDescription);
+    }
+
+    // --- Affichage des erreurs ---
+    if (!valide) {
+        QMessageBox::warning(this, "Erreur de saisie",
+            "Veuillez corriger les erreurs suivantes :\n\n" + erreurs);
+    }
+
+    return valide;
+}
+
 // --- CRUD : Ajouter ---
 void MainWindow::on_btnAjouter_clicked()
 {
-    if (ui->lineIntitule->text().isEmpty()) {
-        QMessageBox::warning(this, "Champs manquants",
-            "Veuillez remplir au minimum l'intitule de la mission.");
+    // Controle de saisie complet
+    if (!validerFormulaire(false)) {
         return;
     }
 
-    // ID genere automatiquement par le trigger Oracle (seq_mission)
+    // ID: si l'utilisateur l'a saisi => on l'utilise, sinon 0 (auto par trigger)
+    int idSaisi = ui->lineId->text().trimmed().isEmpty() ? 0 : ui->lineId->text().trimmed().toInt();
+
     Mission m(
-        0,
-        ui->lineIntitule->text(),
+        idSaisi,
+        ui->lineIntitule->text().trimmed(),
         ui->comboType->currentText(),
-        ui->lineLieu->text(),
+        ui->lineLieu->text().trimmed(),
         ui->dateEdit->date(),
         ui->comboPriorite->currentText(),
         ui->comboEtat->currentText(),
-        ui->textDescription->toPlainText()
+        ui->textDescription->toPlainText().trimmed()
     );
 
     if (m.ajouter()) {
@@ -75,35 +218,42 @@ void MainWindow::on_btnAjouter_clicked()
         rafraichirTableau();
         mettreAJourGraphique();
         viderFormulaire();
+        resetStylesFormulaire();
     } else {
-        QMessageBox::critical(this, "Erreur", "Echec de l'ajout de la mission.");
+        // Afficher l'erreur SQL exacte pour diagnostic
+        QSqlQuery testQ;
+        testQ.exec("SELECT 1 FROM MISSION WHERE ROWNUM=1");
+        QString erreur = testQ.lastError().text();
+        if (erreur.isEmpty()) erreur = "Verifier que la table MISSION existe dans Oracle.";
+        QMessageBox::critical(this, "Erreur ajout",
+            "Echec de l'ajout de la mission.\n\nErreur SQL :\n" + erreur);
     }
 }
 
 // --- CRUD : Modifier ---
 void MainWindow::on_btnModifier_clicked()
 {
-    if (ui->lineId->text().isEmpty()) {
-        QMessageBox::warning(this, "Selection requise",
-            "Veuillez selectionner une mission a modifier.");
+    // Controle de saisie complet (ID obligatoire pour modifier)
+    if (!validerFormulaire(true)) {
         return;
     }
 
     Mission m(
         ui->lineId->text().toInt(),
-        ui->lineIntitule->text(),
+        ui->lineIntitule->text().trimmed(),
         ui->comboType->currentText(),
-        ui->lineLieu->text(),
+        ui->lineLieu->text().trimmed(),
         ui->dateEdit->date(),
         ui->comboPriorite->currentText(),
         ui->comboEtat->currentText(),
-        ui->textDescription->toPlainText()
+        ui->textDescription->toPlainText().trimmed()
     );
 
     if (m.modifier()) {
         QMessageBox::information(this, "Succes", "Mission modifiee avec succes !");
         rafraichirTableau();
         mettreAJourGraphique();
+        resetStylesFormulaire();
     } else {
         QMessageBox::critical(this, "Erreur", "Echec de la modification.");
     }
@@ -112,13 +262,21 @@ void MainWindow::on_btnModifier_clicked()
 // --- CRUD : Supprimer ---
 void MainWindow::on_btnSupprimer_clicked()
 {
-    if (ui->lineId->text().isEmpty()) {
+    QString idText = ui->lineId->text().trimmed();
+    if (idText.isEmpty()) {
         QMessageBox::warning(this, "Selection requise",
             "Veuillez selectionner une mission a supprimer.");
         return;
     }
 
-    int id = ui->lineId->text().toInt();
+    bool ok;
+    int id = idText.toInt(&ok);
+    if (!ok || id <= 0) {
+        QMessageBox::warning(this, "Erreur de saisie",
+            "L'ID doit etre un nombre entier positif.");
+        setStyleInvalide(ui->lineId);
+        return;
+    }
     QMessageBox::StandardButton reply = QMessageBox::question(this,
         "Confirmation", "Etes-vous sur de vouloir supprimer la mission #" + QString::number(id) + " ?",
         QMessageBox::Yes | QMessageBox::No);
@@ -439,4 +597,5 @@ void MainWindow::viderFormulaire()
     ui->comboPriorite->setCurrentIndex(1);
     ui->comboEtat->setCurrentIndex(0);
     ui->textDescription->clear();
+    resetStylesFormulaire();
 }

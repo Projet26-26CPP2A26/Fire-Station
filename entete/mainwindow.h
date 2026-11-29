@@ -56,6 +56,12 @@ private:
     void rafraichirTableau();
     void viderFormulaire();
     void mettreAJourGraphique();
+
+    // Controle de saisie
+    bool validerFormulaire(bool idObligatoire = false);
+    void setStyleValide(QWidget *widget);
+    void setStyleInvalide(QWidget *widget);
+    void resetStylesFormulaire();
 };
 
 #endif // MAINWINDOW_H

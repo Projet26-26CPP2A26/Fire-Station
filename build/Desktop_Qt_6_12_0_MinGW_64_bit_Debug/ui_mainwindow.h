@@ -303,6 +303,7 @@ public:
 
         lineId = new QLineEdit(groupFormulaire);
         lineId->setObjectName("lineId");
+        lineId->setReadOnly(false);
         lineId->setStyleSheet(QString::fromUtf8("QLineEdit { border: 1px solid #D0D0D0; border-radius: 4px; padding: 6px 10px; background-color: #F9F9F9; font-size: 12px; font-family: Arial; } QLineEdit:focus { border: 2px solid #1F4E79; background-color: #FFFFFF; }"));
 
         rowId->addWidget(lineId);
@@ -675,7 +676,7 @@ public:
         lblUser->setText(QCoreApplication::translate("MainWindow", "Responsable operationnel", nullptr));
         groupFormulaire->setTitle(QCoreApplication::translate("MainWindow", "Formulaire Mission", nullptr));
         lblId->setText(QCoreApplication::translate("MainWindow", "ID :", nullptr));
-        lineId->setPlaceholderText(QCoreApplication::translate("MainWindow", "Auto-genere", nullptr));
+        lineId->setPlaceholderText(QCoreApplication::translate("MainWindow", "Entrez l'ID", nullptr));
         lblIntitule->setText(QCoreApplication::translate("MainWindow", "Intitule :", nullptr));
         lineIntitule->setPlaceholderText(QCoreApplication::translate("MainWindow", "Titre de la mission", nullptr));
         lblType->setText(QCoreApplication::translate("MainWindow", "Type :", nullptr));
