@@ -1,0 +1,1058 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1300</width>
+    <height>780</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Smart Fire Station Management</string>
+  </property>
+  <widget class="QWidget" name="centralwidget">
+   <layout class="QHBoxLayout" name="mainLayout">
+    <property name="spacing"><number>0</number></property>
+    <property name="leftMargin"><number>0</number></property>
+    <property name="topMargin"><number>0</number></property>
+    <property name="rightMargin"><number>0</number></property>
+    <property name="bottomMargin"><number>0</number></property>
+    <item>
+     <widget class="QFrame" name="sidebar">
+      <property name="minimumSize"><size><width>220</width><height>0</height></size></property>
+      <property name="maximumSize"><size><width>220</width><height>16777215</height></size></property>
+      <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
+      <property name="styleSheet">
+       <string notr="true">QFrame#sidebar { background: #1F4E79; }
+QFrame#sidebar QLabel { color: #FFFFFF; background: transparent; }
+QFrame#sidebar #lblUtilisateur { color: #DCE6F0; font-size: 12px; padding: 4px 0px; }</string>
+      </property>
+      <layout class="QVBoxLayout" name="sidebarLayout">
+       <property name="spacing"><number>8</number></property>
+       <property name="leftMargin"><number>14</number></property>
+       <property name="topMargin"><number>22</number></property>
+       <property name="rightMargin"><number>14</number></property>
+       <property name="bottomMargin"><number>20</number></property>
+       <item alignment="Qt::AlignHCenter">
+        <widget class="QLabel" name="lblLogoImage">
+         <property name="minimumSize"><size><width>120</width><height>120</height></size></property>
+         <property name="maximumSize"><size><width>120</width><height>120</height></size></property>
+         <property name="text"><string/></property>
+         <property name="pixmap">
+          <pixmap resource="../ressources.qrc">:/ressources/logo.png</pixmap>
+         </property>
+         <property name="scaledContents"><bool>true</bool></property>
+         <property name="alignment"><set>Qt::AlignCenter</set></property>
+        </widget>
+       </item>
+       <item>
+        <spacer name="sidebarSpacer1">
+         <property name="orientation"><enum>Qt::Vertical</enum></property>
+         <property name="sizeType"><enum>QSizePolicy::Fixed</enum></property>
+         <property name="sizeHint" stdset="0"><size><width>20</width><height>22</height></size></property>
+        </spacer>
+       </item>
+       <item>
+        <widget class="QPushButton" name="btnDashboard">
+         <property name="text"><string>⌂   Dashboard</string></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="checked"><bool>true</bool></property>
+         <property name="autoExclusive"><bool>true</bool></property>
+         <property name="styleSheet">
+          <string notr="true">QPushButton { background: transparent; color: #FFFFFF; border: none; border-radius: 8px; text-align: left; padding: 13px 16px; font-size: 14px; font-family: Arial; } QPushButton:hover { background: rgba(255,255,255,0.14); } QPushButton:checked { background: #C00000; font-weight: bold; }</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPushButton" name="btnPersonnel">
+         <property name="text"><string>♟   Personnel</string></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="autoExclusive"><bool>true</bool></property>
+         <property name="styleSheet">
+          <string notr="true">QPushButton { background: transparent; color: #FFFFFF; border: none; border-radius: 8px; text-align: left; padding: 13px 16px; font-size: 14px; font-family: Arial; } QPushButton:hover { background: rgba(255,255,255,0.14); } QPushButton:checked { background: #C00000; font-weight: bold; }</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPushButton" name="btnVehicules">
+         <property name="text"><string>▣   Vehicules</string></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="autoExclusive"><bool>true</bool></property>
+         <property name="styleSheet">
+          <string notr="true">QPushButton { background: transparent; color: #FFFFFF; border: none; border-radius: 8px; text-align: left; padding: 13px 16px; font-size: 14px; font-family: Arial; } QPushButton:hover { background: rgba(255,255,255,0.14); } QPushButton:checked { background: #C00000; font-weight: bold; }</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPushButton" name="btnMissions">
+         <property name="text"><string>✦   Missions</string></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="autoExclusive"><bool>true</bool></property>
+         <property name="styleSheet">
+          <string notr="true">QPushButton { background: transparent; color: #FFFFFF; border: none; border-radius: 8px; text-align: left; padding: 13px 16px; font-size: 14px; font-family: Arial; } QPushButton:hover { background: rgba(255,255,255,0.14); } QPushButton:checked { background: #C00000; font-weight: bold; }</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPushButton" name="btnStatistiques">
+         <property name="text"><string>◈   Statistiques</string></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="autoExclusive"><bool>true</bool></property>
+         <property name="styleSheet">
+          <string notr="true">QPushButton { background: transparent; color: #FFFFFF; border: none; border-radius: 8px; text-align: left; padding: 13px 16px; font-size: 14px; font-family: Arial; } QPushButton:hover { background: rgba(255,255,255,0.14); } QPushButton:checked { background: #C00000; font-weight: bold; }</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPushButton" name="btnExportPDF">
+         <property name="text"><string>⎙   Export PDF</string></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="autoExclusive"><bool>true</bool></property>
+         <property name="styleSheet">
+          <string notr="true">QPushButton { background: transparent; color: #FFFFFF; border: none; border-radius: 8px; text-align: left; padding: 13px 16px; font-size: 14px; font-family: Arial; } QPushButton:hover { background: rgba(255,255,255,0.14); } QPushButton:checked { background: #C00000; font-weight: bold; }</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <spacer name="sidebarBottomSpacer">
+         <property name="orientation"><enum>Qt::Vertical</enum></property>
+         <property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property>
+        </spacer>
+       </item>
+       <item>
+        <widget class="QPushButton" name="btnQuitter">
+         <property name="text"><string>⏻   Quitter</string></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="styleSheet">
+          <string notr="true">QPushButton { background: transparent; color: #FFFFFF; text-align: left; border: 1px solid rgba(255,255,255,0.35); border-radius: 8px; padding: 11px 16px; font-size: 14px; font-family: Arial; } QPushButton:hover { background: #C00000; border-color: #C00000; }</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <spacer name="sidebarRoleSpacer">
+         <property name="orientation"><enum>Qt::Vertical</enum></property>
+         <property name="sizeType"><enum>QSizePolicy::Fixed</enum></property>
+         <property name="sizeHint" stdset="0"><size><width>20</width><height>10</height></size></property>
+        </spacer>
+       </item>
+       <item>
+        <widget class="QLabel" name="lblUtilisateur">
+         <property name="text"><string>Responsable du bureau
+operationnel</string>
+         </property>
+         <property name="wordWrap"><bool>true</bool></property>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </item>
+    <item>
+     <widget class="QStackedWidget" name="stackedWidget">
+      <property name="styleSheet">
+       <string notr="true">QStackedWidget { background-color: #F2F2F2; }</string>
+      </property>
+
+      <widget class="QWidget" name="pageDashboard">
+       <layout class="QVBoxLayout" name="dashLayout">
+        <property name="spacing"><number>12</number></property>
+        <property name="leftMargin"><number>20</number></property>
+        <property name="topMargin"><number>18</number></property>
+        <property name="rightMargin"><number>20</number></property>
+        <property name="bottomMargin"><number>18</number></property>
+        <item>
+         <layout class="QVBoxLayout" name="dashHeaderLayout">
+          <property name="spacing"><number>2</number></property>
+          <item>
+           <widget class="QLabel" name="lblDashTitle">
+            <property name="styleSheet">
+             <string notr="true">QLabel { color: #222222; font-size: 22px; font-weight: bold; font-family: Arial; }</string>
+            </property>
+            <property name="text"><string>Dashboard</string></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="lblDashSubtitle">
+            <property name="styleSheet">
+             <string notr="true">QLabel { color: #888888; font-size: 11px; font-family: Arial; }</string>
+            </property>
+            <property name="text"><string>Vue generale de la station et etat des ressources</string></property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="kpiLayout">
+          <property name="spacing"><number>12</number></property>
+          <item>
+           <widget class="QWidget" name="kpiPersonnel" native="true">
+            <property name="styleSheet">
+             <string notr="true">QWidget#kpiPersonnel { background-color: #FFFFFF; border: 1px solid #E0E0E0; border-radius: 8px; }</string>
+            </property>
+            <layout class="QVBoxLayout" name="kpiPersonnelLayout">
+             <property name="leftMargin"><number>18</number></property>
+             <property name="topMargin"><number>14</number></property>
+             <property name="rightMargin"><number>18</number></property>
+             <property name="bottomMargin"><number>14</number></property>
+             <item>
+              <widget class="QLabel" name="lblKpiPersonnelTitle">
+               <property name="styleSheet">
+                <string notr="true">QLabel { color: #888888; font-size: 11px; font-family: Arial; }</string>
+               </property>
+               <property name="text"><string>Personnel</string></property>
+              </widget>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="kpiPersonnelRow">
+               <item>
+                <widget class="QLabel" name="lblKpiPersonnelVal">
+                 <property name="styleSheet">
+                  <string notr="true">QLabel { color: #222222; font-size: 32px; font-weight: bold; font-family: Arial; }</string>
+                 </property>
+                 <property name="text"><string>0</string></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLabel" name="lblKpiPersonnelSub">
+                 <property name="styleSheet">
+                  <string notr="true">QLabel { color: #888888; font-size: 11px; font-family: Arial; }</string>
+                 </property>
+                 <property name="text"><string>Disponibles : 0</string></property>
+                 <property name="alignment"><set>Qt::AlignBottom|Qt::AlignLeft</set></property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item>
+           <widget class="QWidget" name="kpiVehicules" native="true">
+            <property name="styleSheet">
+             <string notr="true">QWidget#kpiVehicules { background-color: #FFFFFF; border: 1px solid #E0E0E0; border-radius: 8px; }</string>
+            </property>
+            <layout class="QVBoxLayout" name="kpiVehiculesLayout">
+             <property name="leftMargin"><number>18</number></property>
+             <property name="topMargin"><number>14</number></property>
+             <property name="rightMargin"><number>18</number></property>
+             <property name="bottomMargin"><number>14</number></property>
+             <item>
+              <widget class="QLabel" name="lblKpiVehiculesTitle">
+               <property name="styleSheet">
+                <string notr="true">QLabel { color: #888888; font-size: 11px; font-family: Arial; }</string>
+               </property>
+               <property name="text"><string>Vehicules</string></property>
+              </widget>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="kpiVehiculesRow">
+               <item>
+                <widget class="QLabel" name="lblKpiVehiculesVal">
+                 <property name="styleSheet">
+                  <string notr="true">QLabel { color: #222222; font-size: 32px; font-weight: bold; font-family: Arial; }</string>
+                 </property>
+                 <property name="text"><string>0</string></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLabel" name="lblKpiVehiculesSub">
+                 <property name="styleSheet">
+                  <string notr="true">QLabel { color: #888888; font-size: 11px; font-family: Arial; }</string>
+                 </property>
+                 <property name="text"><string>Disponibles : 0</string></property>
+                 <property name="alignment"><set>Qt::AlignBottom|Qt::AlignLeft</set></property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item>
+           <widget class="QWidget" name="kpiAlertes" native="true">
+            <property name="styleSheet">
+             <string notr="true">QWidget#kpiAlertes { background-color: #FFFFFF; border: 1px solid #E0E0E0; border-radius: 8px; }</string>
+            </property>
+            <layout class="QVBoxLayout" name="kpiAlertesLayout">
+             <property name="leftMargin"><number>18</number></property>
+             <property name="topMargin"><number>14</number></property>
+             <property name="rightMargin"><number>18</number></property>
+             <property name="bottomMargin"><number>14</number></property>
+             <item>
+              <widget class="QLabel" name="lblKpiAlertesTitle">
+               <property name="styleSheet">
+                <string notr="true">QLabel { color: #DC3C2D; font-size: 11px; font-family: Arial; }</string>
+               </property>
+               <property name="text"><string>Alertes</string></property>
+              </widget>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="kpiAlertesRow">
+               <item>
+                <widget class="QLabel" name="lblKpiAlertesVal">
+                 <property name="styleSheet">
+                  <string notr="true">QLabel { color: #DC3C2D; font-size: 32px; font-weight: bold; font-family: Arial; }</string>
+                 </property>
+                 <property name="text"><string>0</string></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLabel" name="lblKpiAlertesSub">
+                 <property name="styleSheet">
+                  <string notr="true">QLabel { color: #DC3C2D; font-size: 11px; font-family: Arial; }</string>
+                 </property>
+                 <property name="text"><string>Surcharge / maintenance</string></property>
+                 <property name="alignment"><set>Qt::AlignBottom|Qt::AlignLeft</set></property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+            </layout>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="dashBottomLayout">
+          <property name="spacing"><number>12</number></property>
+          <item>
+           <widget class="QGroupBox" name="groupDispo">
+            <property name="title"><string>Disponibilite des ressources</string></property>
+            <property name="styleSheet">
+             <string notr="true">QGroupBox { background-color: #FFFFFF; border: 1px solid #E0E0E0; border-radius: 8px; font-size: 13px; font-weight: bold; font-family: Arial; color: #222222; padding-top: 20px; margin-top: 10px; } QGroupBox::title { subcontrol-origin: margin; left: 15px; padding: 0 8px; }</string>
+            </property>
+            <layout class="QVBoxLayout" name="dispoLayout">
+             <property name="leftMargin"><number>18</number></property>
+             <property name="topMargin"><number>25</number></property>
+             <property name="rightMargin"><number>18</number></property>
+             <property name="bottomMargin"><number>18</number></property>
+             <property name="spacing"><number>10</number></property>
+             <item>
+              <layout class="QHBoxLayout" name="rowDispoP">
+               <item>
+                <widget class="QLabel" name="lblDispoP">
+                 <property name="styleSheet"><string notr="true">QLabel { font-size: 12px; color: #444; font-family: Arial; }</string></property>
+                 <property name="text"><string>Personnel disponibles</string></property>
+                 <property name="minimumSize"><size><width>160</width><height>0</height></size></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QProgressBar" name="progPersonnelDispo">
+                 <property name="value"><number>0</number></property>
+                 <property name="maximum"><number>100</number></property>
+                 <property name="textVisible"><bool>false</bool></property>
+                 <property name="styleSheet">
+                  <string notr="true">QProgressBar { border: 1px solid #E0E0E0; border-radius: 5px; background: #F0F0F0; height: 10px; } QProgressBar::chunk { background-color: #1F4E79; border-radius: 5px; }</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLabel" name="lblDispoPersonnelRatio">
+                 <property name="styleSheet"><string notr="true">QLabel { font-size: 11px; color: #666; min-width: 35px; }</string></property>
+                 <property name="text"><string>0/0</string></property>
+                 <property name="alignment"><set>Qt::AlignRight|Qt::AlignVCenter</set></property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="rowMissionP">
+               <item>
+                <widget class="QLabel" name="lblMissionP">
+                 <property name="styleSheet"><string notr="true">QLabel { font-size: 12px; color: #444; font-family: Arial; }</string></property>
+                 <property name="text"><string>Personnel en mission</string></property>
+                 <property name="minimumSize"><size><width>160</width><height>0</height></size></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QProgressBar" name="progPersonnelMission">
+                 <property name="value"><number>0</number></property>
+                 <property name="maximum"><number>100</number></property>
+                 <property name="textVisible"><bool>false</bool></property>
+                 <property name="styleSheet">
+                  <string notr="true">QProgressBar { border: 1px solid #E0E0E0; border-radius: 5px; background: #F0F0F0; height: 10px; } QProgressBar::chunk { background-color: #1F4E79; border-radius: 5px; }</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLabel" name="lblMissionPersonnelRatio">
+                 <property name="styleSheet"><string notr="true">QLabel { font-size: 11px; color: #666; min-width: 35px; }</string></property>
+                 <property name="text"><string>0/0</string></property>
+                 <property name="alignment"><set>Qt::AlignRight|Qt::AlignVCenter</set></property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="rowDispoV">
+               <item>
+                <widget class="QLabel" name="lblDispoV">
+                 <property name="styleSheet"><string notr="true">QLabel { font-size: 12px; color: #444; font-family: Arial; }</string></property>
+                 <property name="text"><string>Vehicules disponibles</string></property>
+                 <property name="minimumSize"><size><width>160</width><height>0</height></size></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QProgressBar" name="progVehiculesDispo">
+                 <property name="value"><number>0</number></property>
+                 <property name="maximum"><number>100</number></property>
+                 <property name="textVisible"><bool>false</bool></property>
+                 <property name="styleSheet">
+                  <string notr="true">QProgressBar { border: 1px solid #E0E0E0; border-radius: 5px; background: #F0F0F0; height: 10px; } QProgressBar::chunk { background-color: #1F4E79; border-radius: 5px; }</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLabel" name="lblDispoVehiculesRatio">
+                 <property name="styleSheet"><string notr="true">QLabel { font-size: 11px; color: #666; min-width: 35px; }</string></property>
+                 <property name="text"><string>0/0</string></property>
+                 <property name="alignment"><set>Qt::AlignRight|Qt::AlignVCenter</set></property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="rowMaintenanceV">
+               <item>
+                <widget class="QLabel" name="lblMaintenanceV">
+                 <property name="styleSheet"><string notr="true">QLabel { font-size: 12px; color: #444; font-family: Arial; }</string></property>
+                 <property name="text"><string>Vehicules en maintenance</string></property>
+                 <property name="minimumSize"><size><width>160</width><height>0</height></size></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QProgressBar" name="progVehiculesMaintenance">
+                 <property name="value"><number>0</number></property>
+                 <property name="maximum"><number>100</number></property>
+                 <property name="textVisible"><bool>false</bool></property>
+                 <property name="styleSheet">
+                  <string notr="true">QProgressBar { border: 1px solid #E0E0E0; border-radius: 5px; background: #F0F0F0; height: 10px; } QProgressBar::chunk { background-color: #2A6090; border-radius: 5px; }</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLabel" name="lblMaintenanceVehiculesRatio">
+                 <property name="styleSheet"><string notr="true">QLabel { font-size: 11px; color: #666; min-width: 35px; }</string></property>
+                 <property name="text"><string>0/0</string></property>
+                 <property name="alignment"><set>Qt::AlignRight|Qt::AlignVCenter</set></property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <spacer name="dispoSpacer">
+               <property name="orientation"><enum>Qt::Vertical</enum></property>
+               <property name="sizeHint" stdset="0"><size><width>0</width><height>5</height></size></property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item>
+           <widget class="QGroupBox" name="groupSurcharge">
+            <property name="title"><string>Detection de surcharge</string></property>
+            <property name="styleSheet">
+             <string notr="true">QGroupBox { background-color: #FFFFFF; border: 1px solid #E0E0E0; border-radius: 8px; font-size: 13px; font-weight: bold; font-family: Arial; color: #222222; padding-top: 20px; margin-top: 10px; } QGroupBox::title { subcontrol-origin: margin; left: 15px; padding: 0 8px; }</string>
+            </property>
+            <layout class="QVBoxLayout" name="surchargeLayout">
+             <property name="leftMargin"><number>18</number></property>
+             <property name="topMargin"><number>25</number></property>
+             <property name="rightMargin"><number>18</number></property>
+             <property name="bottomMargin"><number>18</number></property>
+             <property name="spacing"><number>10</number></property>
+             <item>
+              <layout class="QHBoxLayout" name="rowSeuil">
+               <item>
+                <widget class="QLabel" name="lblSeuilTitre">
+                 <property name="styleSheet"><string notr="true">QLabel { font-size: 12px; color: #444; }</string></property>
+                 <property name="text"><string>Seuil de charge :</string></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QSpinBox" name="spinSeuil">
+                 <property name="suffix"><string> %</string></property>
+                 <property name="minimum"><number>10</number></property>
+                 <property name="maximum"><number>100</number></property>
+                 <property name="value"><number>80</number></property>
+                 <property name="styleSheet">
+                  <string notr="true">QSpinBox { border: 1px solid #D0D0D0; border-radius: 4px; padding: 4px 8px; font-size: 12px; }</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="lblSurchargeStatus">
+               <property name="styleSheet"><string notr="true">QLabel { font-size: 12px; color: #444; font-family: Arial; }</string></property>
+               <property name="text"><string>Aucun personnel en surcharge</string></property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="lblChargeMax">
+               <property name="styleSheet"><string notr="true">QLabel { font-size: 12px; color: #666; font-family: Arial; }</string></property>
+               <property name="text"><string>Charge maximale : 0 %</string></property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="lblOperationnel">
+               <property name="styleSheet"><string notr="true">QLabel { font-size: 12px; color: #27AE60; font-weight: bold; font-family: Arial; }</string></property>
+               <property name="text"><string>Charge operationnelle normale</string></property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="surchargeSpacer">
+               <property name="orientation"><enum>Qt::Vertical</enum></property>
+               <property name="sizeHint" stdset="0"><size><width>0</width><height>10</height></size></property>
+              </spacer>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btnVoirDetails">
+               <property name="text"><string>Voir les details</string></property>
+               <property name="styleSheet">
+                <string notr="true">QPushButton { background-color: #E8C0BB; color: #A03020; border: none; border-radius: 4px; font-size: 12px; font-family: Arial; padding: 8px 0px; } QPushButton:hover { background-color: #DC3C2D; color: #FFFFFF; }</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item>
+           <widget class="QGroupBox" name="groupAlertes">
+            <property name="title"><string>Alertes et actions rapides</string></property>
+            <property name="styleSheet">
+             <string notr="true">QGroupBox { background-color: #FFFFFF; border: 1px solid #E0E0E0; border-radius: 8px; font-size: 13px; font-weight: bold; font-family: Arial; color: #222222; padding-top: 20px; margin-top: 10px; } QGroupBox::title { subcontrol-origin: margin; left: 15px; padding: 0 8px; }</string>
+            </property>
+            <layout class="QVBoxLayout" name="alertesLayout">
+             <property name="leftMargin"><number>18</number></property>
+             <property name="topMargin"><number>25</number></property>
+             <property name="rightMargin"><number>18</number></property>
+             <property name="bottomMargin"><number>18</number></property>
+             <property name="spacing"><number>8</number></property>
+             <item>
+              <widget class="QLabel" name="lblAlertesListe">
+               <property name="styleSheet"><string notr="true">QLabel { font-size: 11px; color: #DC3C2D; font-family: Arial; }</string></property>
+               <property name="text"><string>Aucune alerte active</string></property>
+               <property name="wordWrap"><bool>true</bool></property>
+               <property name="alignment"><set>Qt::AlignTop|Qt::AlignLeft</set></property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="alertesSpacer">
+               <property name="orientation"><enum>Qt::Vertical</enum></property>
+               <property name="sizeHint" stdset="0"><size><width>0</width><height>10</height></size></property>
+              </spacer>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="dashActionsLayout">
+               <property name="spacing"><number>6</number></property>
+               <item>
+                <widget class="QPushButton" name="btnDashPersonnel">
+                 <property name="text"><string>Personnel</string></property>
+                 <property name="styleSheet">
+                  <string notr="true">QPushButton { background-color: #1F4E79; color: #FFFFFF; border: none; border-radius: 4px; font-size: 11px; padding: 7px 10px; } QPushButton:hover { background-color: #2A6090; }</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btnDashVehicules">
+                 <property name="text"><string>Vehicules</string></property>
+                 <property name="styleSheet">
+                  <string notr="true">QPushButton { background-color: #1F4E79; color: #FFFFFF; border: none; border-radius: 4px; font-size: 11px; padding: 7px 10px; } QPushButton:hover { background-color: #2A6090; }</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btnDashStats">
+                 <property name="text"><string>Statistiques</string></property>
+                 <property name="styleSheet">
+                  <string notr="true">QPushButton { background-color: #1F4E79; color: #FFFFFF; border: none; border-radius: 4px; font-size: 11px; padding: 7px 10px; } QPushButton:hover { background-color: #2A6090; }</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+            </layout>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <spacer name="dashBottomSpacer">
+          <property name="orientation"><enum>Qt::Vertical</enum></property>
+          <property name="sizeHint" stdset="0"><size><width>0</width><height>20</height></size></property>
+         </spacer>
+        </item>
+       </layout>
+      </widget>
+
+      <widget class="QWidget" name="pageMissions">
+       <layout class="QVBoxLayout" name="missionsPageLayout">
+        <property name="spacing"><number>10</number></property>
+        <property name="leftMargin"><number>16</number></property>
+        <property name="topMargin"><number>12</number></property>
+        <property name="rightMargin"><number>16</number></property>
+        <property name="bottomMargin"><number>12</number></property>
+        <item>
+         <widget class="QWidget" name="headerBar" native="true">
+          <property name="minimumSize"><size><width>0</width><height>44</height></size></property>
+          <property name="maximumSize"><size><width>16777215</width><height>44</height></size></property>
+          <property name="styleSheet">
+           <string notr="true">QWidget#headerBar { background-color: #FFFFFF; border-radius: 6px; border: 1px solid #E0E0E0; }</string>
+          </property>
+          <layout class="QHBoxLayout" name="headerLayout">
+           <property name="leftMargin"><number>14</number></property>
+           <property name="rightMargin"><number>14</number></property>
+           <property name="topMargin"><number>0</number></property>
+           <property name="bottomMargin"><number>0</number></property>
+           <item>
+            <widget class="QLabel" name="lblPageTitle">
+             <property name="styleSheet">
+              <string notr="true">QLabel { color: #1F4E79; font-size: 16px; font-weight: bold; font-family: Arial; border: none; }</string>
+             </property>
+             <property name="text"><string>Gestion des Missions</string></property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="headerSpacer">
+             <property name="orientation"><enum>Qt::Horizontal</enum></property>
+             <property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QLabel" name="lblUser">
+             <property name="styleSheet">
+              <string notr="true">QLabel { color: #666666; font-size: 11px; font-family: Arial; border: none; }</string>
+             </property>
+             <property name="text"><string>Responsable operationnel</string></property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="bodyLayout">
+          <property name="spacing"><number>10</number></property>
+          <item>
+           <widget class="QGroupBox" name="groupFormulaire">
+            <property name="title"><string>Formulaire Mission</string></property>
+            <property name="minimumSize"><size><width>290</width><height>0</height></size></property>
+            <property name="maximumSize"><size><width>320</width><height>16777215</height></size></property>
+            <property name="styleSheet">
+             <string notr="true">QGroupBox { background-color: #FFFFFF; border: 1px solid #E0E0E0; border-radius: 8px; font-size: 13px; font-weight: bold; font-family: Arial; color: #1F4E79; padding-top: 18px; margin-top: 10px; } QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; }</string>
+            </property>
+            <layout class="QVBoxLayout" name="formLayout">
+             <property name="spacing"><number>5</number></property>
+             <property name="leftMargin"><number>12</number></property>
+             <property name="topMargin"><number>22</number></property>
+             <property name="rightMargin"><number>12</number></property>
+             <property name="bottomMargin"><number>10</number></property>
+             <item>
+              <layout class="QHBoxLayout" name="rowId">
+               <item>
+                <widget class="QLabel" name="lblId">
+                 <property name="minimumSize"><size><width>75</width><height>0</height></size></property>
+                 <property name="maximumSize"><size><width>75</width><height>16777215</height></size></property>
+                 <property name="styleSheet"><string notr="true">QLabel { color: #333; font-size: 11px; border: none; }</string></property>
+                 <property name="text"><string>ID :</string></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLineEdit" name="lineId">
+                 <property name="placeholderText"><string>Entrez l'ID</string></property>
+                 <property name="styleSheet">
+                  <string notr="true">QLineEdit { border: 1px solid #D0D0D0; border-radius: 4px; padding: 5px 8px; background-color: #F9F9F9; font-size: 11px; } QLineEdit:focus { border: 2px solid #1F4E79; background-color: #FFFFFF; }</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="rowIntitule">
+               <item>
+                <widget class="QLabel" name="lblIntitule">
+                 <property name="minimumSize"><size><width>75</width><height>0</height></size></property>
+                 <property name="maximumSize"><size><width>75</width><height>16777215</height></size></property>
+                 <property name="styleSheet"><string notr="true">QLabel { color: #333; font-size: 11px; border: none; }</string></property>
+                 <property name="text"><string>Intitule :</string></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLineEdit" name="lineIntitule">
+                 <property name="placeholderText"><string>Titre de la mission</string></property>
+                 <property name="styleSheet">
+                  <string notr="true">QLineEdit { border: 1px solid #D0D0D0; border-radius: 4px; padding: 5px 8px; background-color: #F9F9F9; font-size: 11px; } QLineEdit:focus { border: 2px solid #1F4E79; background-color: #FFFFFF; }</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="rowType">
+               <item>
+                <widget class="QLabel" name="lblType">
+                 <property name="minimumSize"><size><width>75</width><height>0</height></size></property>
+                 <property name="maximumSize"><size><width>75</width><height>16777215</height></size></property>
+                 <property name="styleSheet"><string notr="true">QLabel { color: #333; font-size: 11px; border: none; }</string></property>
+                 <property name="text"><string>Type :</string></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QComboBox" name="comboType">
+                 <property name="styleSheet">
+                  <string notr="true">QComboBox { border: 1px solid #D0D0D0; border-radius: 4px; padding: 5px 8px; background-color: #F9F9F9; font-size: 11px; }</string>
+                 </property>
+                 <item><property name="text"><string>Incendie</string></property></item>
+                 <item><property name="text"><string>Secours a personne</string></property></item>
+                 <item><property name="text"><string>Accident de la route</string></property></item>
+                 <item><property name="text"><string>Inondation</string></property></item>
+                 <item><property name="text"><string>Risque chimique</string></property></item>
+                 <item><property name="text"><string>Assistance technique</string></property></item>
+                 <item><property name="text"><string>Autre</string></property></item>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="rowLieu">
+               <item>
+                <widget class="QLabel" name="lblLieu">
+                 <property name="minimumSize"><size><width>75</width><height>0</height></size></property>
+                 <property name="maximumSize"><size><width>75</width><height>16777215</height></size></property>
+                 <property name="styleSheet"><string notr="true">QLabel { color: #333; font-size: 11px; border: none; }</string></property>
+                 <property name="text"><string>Lieu :</string></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLineEdit" name="lineLieu">
+                 <property name="placeholderText"><string>Adresse ou zone</string></property>
+                 <property name="styleSheet">
+                  <string notr="true">QLineEdit { border: 1px solid #D0D0D0; border-radius: 4px; padding: 5px 8px; background-color: #F9F9F9; font-size: 11px; } QLineEdit:focus { border: 2px solid #1F4E79; background-color: #FFFFFF; }</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="rowDate">
+               <item>
+                <widget class="QLabel" name="lblDate">
+                 <property name="minimumSize"><size><width>75</width><height>0</height></size></property>
+                 <property name="maximumSize"><size><width>75</width><height>16777215</height></size></property>
+                 <property name="styleSheet"><string notr="true">QLabel { color: #333; font-size: 11px; border: none; }</string></property>
+                 <property name="text"><string>Date :</string></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QDateEdit" name="dateEdit">
+                 <property name="calendarPopup"><bool>true</bool></property>
+                 <property name="displayFormat"><string>dd/MM/yyyy</string></property>
+                 <property name="styleSheet">
+                  <string notr="true">QDateEdit { border: 1px solid #D0D0D0; border-radius: 4px; padding: 5px 8px; background-color: #F9F9F9; font-size: 11px; }</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="rowPriorite">
+               <item>
+                <widget class="QLabel" name="lblPriorite">
+                 <property name="minimumSize"><size><width>75</width><height>0</height></size></property>
+                 <property name="maximumSize"><size><width>75</width><height>16777215</height></size></property>
+                 <property name="styleSheet"><string notr="true">QLabel { color: #333; font-size: 11px; border: none; }</string></property>
+                 <property name="text"><string>Priorite :</string></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QComboBox" name="comboPriorite">
+                 <property name="styleSheet">
+                  <string notr="true">QComboBox { border: 1px solid #D0D0D0; border-radius: 4px; padding: 5px 8px; background-color: #F9F9F9; font-size: 11px; }</string>
+                 </property>
+                 <item><property name="text"><string>Haute</string></property></item>
+                 <item><property name="text"><string>Moyenne</string></property></item>
+                 <item><property name="text"><string>Basse</string></property></item>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="rowEtat">
+               <item>
+                <widget class="QLabel" name="lblEtat">
+                 <property name="minimumSize"><size><width>75</width><height>0</height></size></property>
+                 <property name="maximumSize"><size><width>75</width><height>16777215</height></size></property>
+                 <property name="styleSheet"><string notr="true">QLabel { color: #333; font-size: 11px; border: none; }</string></property>
+                 <property name="text"><string>Etat :</string></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QComboBox" name="comboEtat">
+                 <property name="styleSheet">
+                  <string notr="true">QComboBox { border: 1px solid #D0D0D0; border-radius: 4px; padding: 5px 8px; background-color: #F9F9F9; font-size: 11px; }</string>
+                 </property>
+                 <item><property name="text"><string>Planifiee</string></property></item>
+                 <item><property name="text"><string>En cours</string></property></item>
+                 <item><property name="text"><string>Terminee</string></property></item>
+                 <item><property name="text"><string>Annulee</string></property></item>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QLabel" name="lblDescription">
+               <property name="styleSheet"><string notr="true">QLabel { color: #333; font-size: 11px; border: none; }</string></property>
+               <property name="text"><string>Description :</string></property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QTextEdit" name="textDescription">
+               <property name="maximumSize"><size><width>16777215</width><height>55</height></size></property>
+               <property name="styleSheet">
+                <string notr="true">QTextEdit { border: 1px solid #D0D0D0; border-radius: 4px; padding: 5px 8px; background-color: #F9F9F9; font-size: 11px; } QTextEdit:focus { border: 2px solid #1F4E79; background-color: #FFFFFF; }</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="crudButtonsLayout">
+               <property name="spacing"><number>6</number></property>
+               <item>
+                <widget class="QPushButton" name="btnAjouter">
+                 <property name="minimumSize"><size><width>0</width><height>32</height></size></property>
+                 <property name="text"><string>Ajouter</string></property>
+                 <property name="styleSheet">
+                  <string notr="true">QPushButton { background-color: #1F4E79; color: #FFFFFF; border: none; border-radius: 4px; font-size: 11px; font-weight: bold; padding: 6px 10px; } QPushButton:hover { background-color: #2A6090; } QPushButton:pressed { background-color: #163A5C; }</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btnModifier">
+                 <property name="minimumSize"><size><width>0</width><height>32</height></size></property>
+                 <property name="text"><string>Modifier</string></property>
+                 <property name="styleSheet">
+                  <string notr="true">QPushButton { background-color: #E8A317; color: #FFFFFF; border: none; border-radius: 4px; font-size: 11px; font-weight: bold; padding: 6px 10px; } QPushButton:hover { background-color: #D4950F; } QPushButton:pressed { background-color: #B8800A; }</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btnSupprimer">
+                 <property name="minimumSize"><size><width>0</width><height>32</height></size></property>
+                 <property name="text"><string>Supprimer</string></property>
+                 <property name="styleSheet">
+                  <string notr="true">QPushButton { background-color: #DC3C2D; color: #FFFFFF; border: none; border-radius: 4px; font-size: 11px; font-weight: bold; padding: 6px 10px; } QPushButton:hover { background-color: #C43020; } QPushButton:pressed { background-color: #A02818; }</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QFrame" name="separateurMetier">
+               <property name="styleSheet"><string notr="true">QFrame { background-color: #E0E0E0; max-height: 1px; margin: 4px 0; }</string></property>
+               <property name="frameShape"><enum>QFrame::HLine</enum></property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="lblMetiersTitle">
+               <property name="styleSheet"><string notr="true">QLabel { color: #1F4E79; font-size: 11px; font-weight: bold; border: none; }</string></property>
+               <property name="text"><string>Fonctionnalites Metier</string></property>
+              </widget>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="metierLayout">
+               <property name="spacing"><number>6</number></property>
+               <item>
+                <widget class="QPushButton" name="btnPriorisation">
+                 <property name="minimumSize"><size><width>0</width><height>30</height></size></property>
+                 <property name="text"><string>Priorisation auto</string></property>
+                 <property name="styleSheet">
+                  <string notr="true">QPushButton { background-color: #FFFFFF; color: #1F4E79; border: 2px solid #1F4E79; border-radius: 4px; font-size: 10px; font-weight: bold; padding: 5px 8px; } QPushButton:hover { background-color: #1F4E79; color: #FFFFFF; }</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btnAffectation">
+                 <property name="minimumSize"><size><width>0</width><height>30</height></size></property>
+                 <property name="text"><string>Affectation</string></property>
+                 <property name="styleSheet">
+                  <string notr="true">QPushButton { background-color: #FFFFFF; color: #1F4E79; border: 2px solid #1F4E79; border-radius: 4px; font-size: 10px; font-weight: bold; padding: 5px 8px; } QPushButton:hover { background-color: #1F4E79; color: #FFFFFF; }</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <spacer name="formSpacer">
+               <property name="orientation"><enum>Qt::Vertical</enum></property>
+               <property name="sizeHint" stdset="0"><size><width>20</width><height>8</height></size></property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item>
+           <widget class="QWidget" name="tableArea" native="true">
+            <property name="styleSheet">
+             <string notr="true">QWidget#tableArea { background-color: #FFFFFF; border: 1px solid #E0E0E0; border-radius: 8px; }</string>
+            </property>
+            <layout class="QVBoxLayout" name="tableLayout">
+             <property name="spacing"><number>8</number></property>
+             <property name="leftMargin"><number>12</number></property>
+             <property name="topMargin"><number>12</number></property>
+             <property name="rightMargin"><number>12</number></property>
+             <property name="bottomMargin"><number>12</number></property>
+             <item>
+              <layout class="QHBoxLayout" name="searchBarLayout">
+               <property name="spacing"><number>8</number></property>
+               <item>
+                <widget class="QLineEdit" name="lineRecherche">
+                 <property name="placeholderText"><string>Rechercher par ID, type ou lieu...</string></property>
+                 <property name="minimumSize"><size><width>220</width><height>30</height></size></property>
+                 <property name="styleSheet">
+                  <string notr="true">QLineEdit { border: 1px solid #D0D0D0; border-radius: 15px; padding: 5px 12px; background-color: #F9F9F9; font-size: 11px; } QLineEdit:focus { border: 2px solid #1F4E79; background-color: #FFFFFF; }</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="searchSpacer">
+                 <property name="orientation"><enum>Qt::Horizontal</enum></property>
+                 <property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property>
+                </spacer>
+               </item>
+               <item>
+                <widget class="QLabel" name="lblTri">
+                 <property name="styleSheet"><string notr="true">QLabel { color: #666; font-size: 11px; border: none; }</string></property>
+                 <property name="text"><string>Trier par :</string></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QComboBox" name="comboTri">
+                 <property name="minimumSize"><size><width>140</width><height>30</height></size></property>
+                 <property name="styleSheet">
+                  <string notr="true">QComboBox { border: 1px solid #D0D0D0; border-radius: 4px; padding: 5px 8px; background-color: #F9F9F9; font-size: 11px; }</string>
+                 </property>
+                 <item><property name="text"><string>ID (croissant)</string></property></item>
+                 <item><property name="text"><string>Priorite (haute-basse)</string></property></item>
+                 <item><property name="text"><string>Priorite (basse-haute)</string></property></item>
+                 <item><property name="text"><string>Etat</string></property></item>
+                 <item><property name="text"><string>Date (recente)</string></property></item>
+                 <item><property name="text"><string>Date (ancienne)</string></property></item>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QTableView" name="tableMissions">
+               <property name="styleSheet">
+                <string notr="true">QTableView { border: 1px solid #E0E0E0; border-radius: 4px; gridline-color: #F0F0F0; selection-background-color: #1F4E79; selection-color: #FFFFFF; font-size: 11px; font-family: Arial; alternate-background-color: #F9FBFD; } QHeaderView::section { background-color: #1F4E79; color: #FFFFFF; padding: 7px; border: none; font-size: 11px; font-weight: bold; } QTableView::item { padding: 5px; } QTableView::item:hover { background-color: #E8F0F8; }</string>
+               </property>
+               <property name="alternatingRowColors"><bool>true</bool></property>
+               <property name="selectionBehavior"><enum>QAbstractItemView::SelectRows</enum></property>
+               <property name="selectionMode"><enum>QAbstractItemView::SingleSelection</enum></property>
+              </widget>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="statusBarLayout">
+               <item>
+                <widget class="QLabel" name="lblNbMissions">
+                 <property name="styleSheet"><string notr="true">QLabel { color: #888; font-size: 10px; border: none; }</string></property>
+                 <property name="text"><string>0 mission(s) affichee(s)</string></property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="statusSpacer">
+                 <property name="orientation"><enum>Qt::Horizontal</enum></property>
+                 <property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property>
+                </spacer>
+               </item>
+               <item>
+                <widget class="QLabel" name="lblAlerte">
+                 <property name="styleSheet"><string notr="true">QLabel { color: #DC3C2D; font-size: 10px; font-weight: bold; border: none; }</string></property>
+                 <property name="text"><string/></property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item>
+           <widget class="QWidget" name="statsPanel" native="true">
+            <property name="minimumSize"><size><width>220</width><height>0</height></size></property>
+            <property name="maximumSize"><size><width>240</width><height>16777215</height></size></property>
+            <property name="styleSheet">
+             <string notr="true">QWidget#statsPanel { background-color: #FFFFFF; border: 1px solid #E0E0E0; border-radius: 8px; }</string>
+            </property>
+            <layout class="QVBoxLayout" name="statsPanelLayout">
+             <property name="spacing"><number>8</number></property>
+             <property name="leftMargin"><number>12</number></property>
+             <property name="topMargin"><number>12</number></property>
+             <property name="rightMargin"><number>12</number></property>
+             <property name="bottomMargin"><number>12</number></property>
+             <item>
+              <widget class="QLabel" name="lblStatsTitre">
+               <property name="styleSheet"><string notr="true">QLabel { color: #1F4E79; font-size: 12px; font-weight: bold; font-family: Arial; border: none; }</string></property>
+               <property name="text"><string>Statistiques missions</string></property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QFrame" name="sepStats">
+               <property name="styleSheet"><string notr="true">QFrame { background-color: #E0E0E0; max-height: 1px; }</string></property>
+               <property name="frameShape"><enum>QFrame::HLine</enum></property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QWidget" name="chartPlaceholder" native="true">
+               <property name="minimumSize"><size><width>0</width><height>190</height></size></property>
+               <property name="styleSheet"><string notr="true">QWidget { border: none; background: transparent; }</string></property>
+               <layout class="QVBoxLayout" name="chartHolderLayout">
+                <property name="spacing"><number>0</number></property>
+                <property name="leftMargin"><number>0</number></property>
+                <property name="topMargin"><number>0</number></property>
+                <property name="rightMargin"><number>0</number></property>
+                <property name="bottomMargin"><number>0</number></property>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <widget class="QFrame" name="sepStats2">
+               <property name="styleSheet"><string notr="true">QFrame { background-color: #E0E0E0; max-height: 1px; }</string></property>
+               <property name="frameShape"><enum>QFrame::HLine</enum></property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="lblLegende">
+               <property name="styleSheet"><string notr="true">QLabel { color: #444; font-size: 10px; font-family: Arial; border: none; }</string></property>
+               <property name="text"><string/></property>
+               <property name="wordWrap"><bool>true</bool></property>
+               <property name="alignment"><set>Qt::AlignTop|Qt::AlignLeft</set></property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="statsBottomSpacer">
+               <property name="orientation"><enum>Qt::Vertical</enum></property>
+               <property name="sizeHint" stdset="0"><size><width>20</width><height>20</height></size></property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+          </item>
+         </layout>
+        </item>
+       </layout>
+      </widget>
+
+     </widget>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
