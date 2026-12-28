@@ -3,19 +3,31 @@
 --  Team 2A  -  Projet C++ 2A26  -  2025/2026
 --  Executer avec F5 (Run Script) dans SQL Developer,
 --  connecte avec VOTRE utilisateur (pas system).
+--
+--  ATTENTION : ce script REINITIALISE la base.
+--  Il supprime les anciennes tables (y compris mission_personnel et
+--  mission_vehicule de l'ancienne version) puis recree les 3 tables :
+--      personnel  <--  mission  -->  vehicule     (cles etrangeres)
+--  Les donnees de test sont re-inserees a chaque execution.
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
--- (Optionnel) Nettoyage : a utiliser seulement pour tout recreer
+-- 0. Nettoyage automatique : on supprime uniquement ce qui existe,
+--    donc le script peut etre relance autant de fois que necessaire.
 -- ---------------------------------------------------------------------
--- DROP TABLE mission_vehicule CASCADE CONSTRAINTS;
--- DROP TABLE mission_personnel CASCADE CONSTRAINTS;
--- DROP TABLE mission CASCADE CONSTRAINTS;
--- DROP TABLE vehicule CASCADE CONSTRAINTS;
--- DROP TABLE personnel CASCADE CONSTRAINTS;
--- DROP SEQUENCE seq_personnel;
--- DROP SEQUENCE seq_vehicule;
--- DROP SEQUENCE seq_mission;
+BEGIN
+    FOR t IN (SELECT table_name FROM user_tables
+              WHERE table_name IN ('MISSION_PERSONNEL', 'MISSION_VEHICULE',
+                                   'MISSION', 'VEHICULE', 'PERSONNEL', 'POINTAGE')) LOOP
+        EXECUTE IMMEDIATE 'DROP TABLE ' || t.table_name || ' CASCADE CONSTRAINTS';
+    END LOOP;
+
+    FOR s IN (SELECT sequence_name FROM user_sequences
+              WHERE sequence_name IN ('SEQ_PERSONNEL', 'SEQ_VEHICULE', 'SEQ_MISSION', 'SEQ_POINTAGE')) LOOP
+        EXECUTE IMMEDIATE 'DROP SEQUENCE ' || s.sequence_name;
+    END LOOP;
+END;
+/
 
 -- ---------------------------------------------------------------------
 -- 1. Sequences (Oracle 11g n'a pas d'auto-increment : on utilise
@@ -43,17 +55,36 @@ CREATE TABLE personnel (
     question_secrete VARCHAR2(200)  NOT NULL,
     reponse_secrete  VARCHAR2(255)  NOT NULL,
     disponibilite    VARCHAR2(20)   DEFAULT 'Disponible' NOT NULL,
+    -- role = niveau d'acces dans l'application (metier avance : gestion des acces par role)
+    role             VARCHAR2(30)   DEFAULT 'Pompier' NOT NULL,
+    -- Pointage Arduino (borne clavier 4x4) : pas de table POINTAGE separee.
+    -- Le dernier passage de chaque agent est stocke dans sa propre ligne :
+    --   code_badge       = 1 a 6 chiffres tapes sur le clavier (ex: '001')
+    --   dernier_pointage = date + heure du dernier scan (SYSDATE)
+    --   dernier_sens     = ENTREE ou SORTIE ( alternance automatique )
+    code_badge       VARCHAR2(20),
+    dernier_pointage DATE,
+    dernier_sens     VARCHAR2(10),
     -- Contraintes d'integrite (memes regles que le controle de saisie en C++)
     CONSTRAINT ck_personnel_tel
         CHECK (telephone IS NULL OR REGEXP_LIKE(REPLACE(REPLACE(telephone, ' ', ''), '-', ''), '^[0-9]{8}$')),
     CONSTRAINT ck_personnel_email
         CHECK (email LIKE '%@%' AND email LIKE '%.%'),
     CONSTRAINT ck_personnel_dispo
-        CHECK (disponibilite IN ('Disponible', 'En mission') OR disponibilite LIKE 'En cong%')
+        CHECK (disponibilite IN ('Disponible', 'En mission') OR disponibilite LIKE 'En cong%'),
+    CONSTRAINT ck_personnel_role
+        CHECK (role IN ('Administrateur', 'Ressources humaines', 'Chef de garde', 'Pompier')),
+    CONSTRAINT ck_personnel_code_badge
+        CHECK (code_badge IS NULL OR REGEXP_LIKE(code_badge, '^[0-9]{1,6}$')),
+    CONSTRAINT ck_personnel_dernier_sens
+        CHECK (dernier_sens IS NULL OR dernier_sens IN ('ENTREE', 'SORTIE'))
 );
 
 -- L'email sert d'identifiant de connexion : unique, sans tenir compte des majuscules
 CREATE UNIQUE INDEX uq_personnel_email ON personnel (LOWER(email));
+
+-- Le code badge sert de cle de pointage sur la borne Arduino : unique
+CREATE UNIQUE INDEX uq_personnel_code_badge ON personnel (code_badge);
 
 -- Module 2 : Gestion des vehicules
 CREATE TABLE vehicule (
@@ -67,6 +98,10 @@ CREATE TABLE vehicule (
 );
 
 -- Module 3 : Gestion des missions
+-- Une mission est reliee aux deux autres tables par des cles etrangeres :
+--   id_personnel -> personnel (responsable de la mission)
+--   id_vehicule  -> vehicule  (vehicule utilise)
+-- Si le personnel ou le vehicule est supprime, la mission est conservee (la cle devient NULL).
 CREATE TABLE mission (
     id_mission        NUMBER         PRIMARY KEY,
     intitule          VARCHAR2(100)  NOT NULL,
@@ -75,29 +110,13 @@ CREATE TABLE mission (
     date_mission      DATE,
     priorite          VARCHAR2(20)   DEFAULT 'Moyenne' NOT NULL,
     etat              VARCHAR2(20)   DEFAULT 'Planifiee' NOT NULL,
-    description       VARCHAR2(500)
-);
-
--- Table d'association : "ressources affectees" (personnel) - N,N
-CREATE TABLE mission_personnel (
-    id_mission   NUMBER NOT NULL,
-    id_personnel NUMBER NOT NULL,
-    CONSTRAINT pk_mission_personnel PRIMARY KEY (id_mission, id_personnel),
-    CONSTRAINT fk_mp_mission   FOREIGN KEY (id_mission)
-        REFERENCES mission(id_mission)     ON DELETE CASCADE,
-    CONSTRAINT fk_mp_personnel FOREIGN KEY (id_personnel)
-        REFERENCES personnel(id_personnel) ON DELETE CASCADE
-);
-
--- Table d'association : "ressources affectees" (vehicules) - N,N
-CREATE TABLE mission_vehicule (
-    id_mission  NUMBER NOT NULL,
-    id_vehicule NUMBER NOT NULL,
-    CONSTRAINT pk_mission_vehicule PRIMARY KEY (id_mission, id_vehicule),
-    CONSTRAINT fk_mv_mission  FOREIGN KEY (id_mission)
-        REFERENCES mission(id_mission)   ON DELETE CASCADE,
-    CONSTRAINT fk_mv_vehicule FOREIGN KEY (id_vehicule)
-        REFERENCES vehicule(id_vehicule) ON DELETE CASCADE
+    description       VARCHAR2(500),
+    id_personnel      NUMBER,
+    id_vehicule       NUMBER,
+    CONSTRAINT fk_mission_personnel FOREIGN KEY (id_personnel)
+        REFERENCES personnel(id_personnel) ON DELETE SET NULL,
+    CONSTRAINT fk_mission_vehicule  FOREIGN KEY (id_vehicule)
+        REFERENCES vehicule(id_vehicule)   ON DELETE SET NULL
 );
 
 -- ---------------------------------------------------------------------
@@ -134,13 +153,21 @@ END;
 -- ---------------------------------------------------------------------
 -- 4. Donnees de test (pour verifier que tout fonctionne)
 --    Comptes de test : mot de passe = Admin123 ; reponse secrete = tunis
+--    admin@station.tn  -> Administrateur      rh@station.tn   -> Ressources humaines
+--    sami@station.tn   -> Chef de garde       ahmed@station.tn -> Pompier
 -- ---------------------------------------------------------------------
-INSERT INTO personnel (nom, prenom, grade, poste, telephone, email, mot_de_passe, question_secrete, reponse_secrete, disponibilite)
+INSERT INTO personnel (nom, prenom, grade, poste, telephone, email, mot_de_passe, question_secrete, reponse_secrete, disponibilite, role, code_badge)
 VALUES ('Ben Ali', 'Ahmed', 'Sergent', 'Intervention', '20123456', 'ahmed@station.tn',
-        '3b612c75a7b5048a435fb6ec81e52ff92d6d795a8b5a9c17070f6a63c97a53b2', 'Quelle est votre ville de naissance ?', '8a61db0590ce9ed7ae779dc39aaff2aece6bb0eb490e159ff44f4c7aa8e50b0c', 'Disponible');
-INSERT INTO personnel (nom, prenom, grade, poste, telephone, email, mot_de_passe, question_secrete, reponse_secrete, disponibilite)
+        '3b612c75a7b5048a435fb6ec81e52ff92d6d795a8b5a9c17070f6a63c97a53b2', 'Quelle est votre ville de naissance ?', '8a61db0590ce9ed7ae779dc39aaff2aece6bb0eb490e159ff44f4c7aa8e50b0c', 'Disponible', 'Pompier', '001');
+INSERT INTO personnel (nom, prenom, grade, poste, telephone, email, mot_de_passe, question_secrete, reponse_secrete, disponibilite, role, code_badge)
 VALUES ('Trabelsi', 'Sami', 'Lieutenant', 'Chef de garde', '22123456', 'sami@station.tn',
-        '3b612c75a7b5048a435fb6ec81e52ff92d6d795a8b5a9c17070f6a63c97a53b2', 'Quelle est votre ville de naissance ?', '8a61db0590ce9ed7ae779dc39aaff2aece6bb0eb490e159ff44f4c7aa8e50b0c', 'Disponible');
+        '3b612c75a7b5048a435fb6ec81e52ff92d6d795a8b5a9c17070f6a63c97a53b2', 'Quelle est votre ville de naissance ?', '8a61db0590ce9ed7ae779dc39aaff2aece6bb0eb490e159ff44f4c7aa8e50b0c', 'Disponible', 'Chef de garde', '002');
+INSERT INTO personnel (nom, prenom, grade, poste, telephone, email, mot_de_passe, question_secrete, reponse_secrete, disponibilite, role, code_badge)
+VALUES ('Gharbi', 'Nour', 'Capitaine', 'Administration', '25123456', 'rh@station.tn',
+        '3b612c75a7b5048a435fb6ec81e52ff92d6d795a8b5a9c17070f6a63c97a53b2', 'Quelle est votre ville de naissance ?', '8a61db0590ce9ed7ae779dc39aaff2aece6bb0eb490e159ff44f4c7aa8e50b0c', 'Disponible', 'Ressources humaines', '003');
+INSERT INTO personnel (nom, prenom, grade, poste, telephone, email, mot_de_passe, question_secrete, reponse_secrete, disponibilite, role, code_badge)
+VALUES ('Mansour', 'Karim', 'Commandant', 'Administration', '29123456', 'admin@station.tn',
+        '3b612c75a7b5048a435fb6ec81e52ff92d6d795a8b5a9c17070f6a63c97a53b2', 'Quelle est votre ville de naissance ?', '8a61db0590ce9ed7ae779dc39aaff2aece6bb0eb490e159ff44f4c7aa8e50b0c', 'Disponible', 'Administrateur', '004');
 
 INSERT INTO vehicule (immatriculation, type_vehicule, modele, etat, disponibilite, date_maintenance)
 VALUES ('123 TUN 4567', 'Camion-citerne', 'Renault Midlum', 'Operationnel', 'Disponible',
@@ -149,26 +176,25 @@ INSERT INTO vehicule (immatriculation, type_vehicule, modele, etat, disponibilit
 VALUES ('456 TUN 8910', 'Ambulance', 'Mercedes Sprinter', 'Operationnel', 'Disponible',
         TO_DATE('2026-10-20', 'YYYY-MM-DD'));
 
-INSERT INTO mission (intitule, type_intervention, lieu, date_mission, priorite, etat, description)
+-- Missions : chacune pointe vers un personnel (responsable) et un vehicule
+INSERT INTO mission (intitule, type_intervention, lieu, date_mission, priorite, etat, description, id_personnel, id_vehicule)
 VALUES ('Incendie entrepot', 'Incendie', 'Ben Arous', TO_DATE('2026-10-14', 'YYYY-MM-DD'),
-        'Haute', 'Planifiee', 'Feu signale dans un entrepot industriel');
-
--- Affectation : mission 1 -> personnel 1 et 2, vehicule 1
-INSERT INTO mission_personnel (id_mission, id_personnel) VALUES (1, 1);
-INSERT INTO mission_personnel (id_mission, id_personnel) VALUES (1, 2);
-INSERT INTO mission_vehicule  (id_mission, id_vehicule)  VALUES (1, 1);
+        'Haute', 'En cours', 'Feu signale dans un entrepot industriel', 1, 1);
+INSERT INTO mission (intitule, type_intervention, lieu, date_mission, priorite, etat, description, id_personnel, id_vehicule)
+VALUES ('Secours routier', 'Secours', 'Tunis', TO_DATE('2026-10-15', 'YYYY-MM-DD'),
+        'Moyenne', 'Planifiee', 'Accident de la route', 2, 2);
 
 COMMIT;
 
 -- ---------------------------------------------------------------------
 -- 5. Verification
 -- ---------------------------------------------------------------------
-SELECT * FROM personnel;
-SELECT * FROM vehicule;
-SELECT * FROM mission;
+SELECT id_personnel, nom, prenom, role, code_badge, dernier_sens, disponibilite FROM personnel;
+SELECT id_vehicule, immatriculation, type_vehicule FROM vehicule;
+SELECT id_mission, intitule, id_personnel, id_vehicule FROM mission;
 
--- Exemple de jointure : qui est affecte a quelle mission ?
-SELECT m.intitule, p.nom, p.prenom
+-- Exemple de jointure : qui est responsable de quelle mission, avec quel vehicule ?
+SELECT m.intitule, p.nom, p.prenom, p.role, v.immatriculation
 FROM   mission m
-JOIN   mission_personnel mp ON mp.id_mission   = m.id_mission
-JOIN   personnel p          ON p.id_personnel  = mp.id_personnel;
+LEFT JOIN personnel p ON p.id_personnel = m.id_personnel
+LEFT JOIN vehicule  v ON v.id_vehicule  = m.id_vehicule;

@@ -134,6 +134,25 @@
         </widget>
        </item>
        <item>
+        <widget class="QPushButton" name="btnNavPointage">
+         <property name="text">
+          <string>⏱   Registre de présence</string>
+         </property>
+         <property name="class" stdset="0">
+          <string>navButton</string>
+         </property>
+         <property name="cursor">
+          <cursorShape>PointingHandCursor</cursorShape>
+         </property>
+         <property name="checkable">
+          <bool>true</bool>
+         </property>
+         <property name="autoExclusive">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
         <widget class="QPushButton" name="btnNavVehicules">
          <property name="text">
           <string>▣   Véhicules</string>

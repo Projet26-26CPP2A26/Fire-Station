@@ -194,6 +194,7 @@ class QWidget;
 class QDateEdit;
 class PieChartWidget;
 class PersonnelPage;    // module Personnel intégré (personnel.h)
+class PointagePage;     // page Registre de présence (pointage Arduino)
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -202,12 +203,13 @@ class GSmartFireStation;
 QT_END_NAMESPACE
 
 // Fenêtre principale (G = Gestion). UN SEUL fichier .ui : les vues sont les pages
-// d'un QStackedWidget (page 0 = Dashboard, 1 = Personnel, 2 = Véhicules).
+// d'un QStackedWidget (page 0 = Dashboard, 1 = Personnel, 2 = Véhicules, 3 = Pointage).
 //
 // Intégration :
 //   - le module Véhicules vient du projet Vehicules_min (inchangé) ;
 //   - le module Personnel est la page de votre camarade (personnel.h / personnel.cpp),
-//     insérée à l'index 1 ; sa connexion Oracle utilise DatabaseManager (partagée).
+//     insérée à l'index 1 ; sa connexion Oracle utilise DatabaseManager (partagée) ;
+//   - le pointage Arduino (QSerialPort) est la page "Registre de présence" (index 3).
 class GSmartFireStation : public QMainWindow
 {
     Q_OBJECT
@@ -225,6 +227,7 @@ private slots:
     void on_btnNavDashboard_clicked();
     void on_btnNavPersonnel_clicked();
     void on_btnNavVehicules_clicked();
+    void on_btnNavPointage_clicked();
     void on_btnGererPersonnel_clicked();
     void on_btnGererVehicules_clicked();
     void on_btnRetourVehicule_clicked();
@@ -262,6 +265,7 @@ private:
     StatCritere statPersonnelParDispo();
     QList<PersonnelDashboard> m_personnelDashboard;
     PersonnelPage *m_personnelPage;
+    PointagePage *m_pointagePage;
 
     // ----- Module Véhicules -----
     void setupVehicules();
@@ -303,20 +307,24 @@ private:
 
 // =====================================================================
 //  SMART FIRE STATION - Module 1 : Gestion du personnel
-//  UN SEUL fichier d'en-tête (.h) : personnel.h
-//  UN SEUL fichier d'implémentation (.cpp) : personnel.cpp
+//  Partie fusionnee dans gsmartfirestation.h / gsmartfirestation.cpp
 //
 //  Contenu :
-//    1. Personnel        : entité + CRUD + métiers + contrôle de saisie (couche MODELE, tout le SQL)
-//    2. PersonnelModel   : modèle d'affichage du tableau (couleurs, formats)
+//    1. Personnel        : entite + CRUD + metiers + controle de saisie (couche MODELE, tout le SQL)
+//    2. PersonnelModel   : modele d'affichage du tableau (couleurs, formats)
 //    3. PersonnelPieChart: diagramme circulaire des statistiques
-//    4. PersonnelPage    : interface (couche VUE, aucune requête SQL),
-//                          page insérée dans la fenêtre principale intégrée
+//    4. PersonnelPage    : interface (couche VUE, aucune requete SQL),
+//                          page inseree dans le QStackedWidget de GSmartFireStation (index 1)
+//    5. Pointage / PointageModel / PointagePage : registre de presence Arduino
+//                          (clavier 4x4 -> serie -> UPDATE PERSONNEL), page index 3
 //
 //  La connexion Oracle est fournie par DatabaseManager (gsmartfirestation.h),
-//  partagée avec le module Véhicules : une seule connexion pour l'application.
+//  partagee avec les modules Vehicules et Dashboard : une seule connexion
+//  (connexion Qt par defaut) pour toute l'application.
 // =====================================================================
 
+#include <QByteArray>
+#include <QDateTime>
 #include <QList>
 #include <QSqlDatabase>
 #include <QSqlQueryModel>
@@ -324,18 +332,20 @@ private:
 #include <QStringList>
 #include <QWidget>
 
+class QCheckBox;
 class QComboBox;
 class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QModelIndex;
 class QPushButton;
+class QSerialPort;
 class QTableView;
 
 // ---------------------------------------------------------------------
-//  1. Entité Personnel
-//     Toutes les requêtes SQL sont ici (jamais derrière un bouton).
-//     Les requêtes sont préparées (prepare / bindValue / exec).
+//  1. Entite Personnel
+//     Toutes les requetes SQL sont ici (jamais derriere un bouton).
+//     Les requetes sont preparees (prepare / bindValue / exec).
 // ---------------------------------------------------------------------
 class Personnel
 {
@@ -344,7 +354,8 @@ public:
     Personnel(int id, const QString &nom, const QString &prenom, const QString &grade,
               const QString &poste, const QString &telephone, const QString &email,
               const QString &motDePasse, const QString &questionSecrete,
-              const QString &reponseSecrete, const QString &disponibilite);
+              const QString &reponseSecrete, const QString &disponibilite,
+              const QString &role = QString(), const QString &codeBadge = QString());
 
     // ----- Getters -----
     int id() const { return m_id; }
@@ -358,6 +369,8 @@ public:
     QString questionSecrete() const { return m_questionSecrete; }
     QString reponseSecrete() const { return m_reponseSecrete; }
     QString disponibilite() const { return m_disponibilite; }
+    QString role() const { return m_role; }
+    QString codeBadge() const { return m_codeBadge; }
     QString nomComplet() const { return m_prenom + " " + m_nom; }
 
     // ----- Setters -----
@@ -372,39 +385,50 @@ public:
     void setQuestionSecrete(const QString &v) { m_questionSecrete = v; }
     void setReponseSecrete(const QString &v) { m_reponseSecrete = v; }
     void setDisponibilite(const QString &v) { m_disponibilite = v; }
+    void setRole(const QString &v) { m_role = v; }
+    void setCodeBadge(const QString &v) { m_codeBadge = v; }
 
     // ----- CRUD -----
     bool ajouter() const;                                   // Create
-    bool modifier() const;                                  // Update (mot de passe / réponse inchangés si vides)
+    bool modifier() const;                                  // Update (mot de passe / reponse inchanges si vides)
     static bool supprimer(int id);                          // Delete
     static QSqlQueryModel *afficher(const QString &recherche = QString(), int tri = 0); // Read
     static bool trouver(int id, Personnel &resultat);       // Lire un membre (remplir le formulaire)
 
-    // ----- Métiers avancés : authentification et mot de passe oublié -----
+    // ----- Metiers avances : authentification et mot de passe oublie -----
     static bool authentifier(const QString &email, const QString &motDePasse, Personnel &connecte);
-    static QString questionDe(const QString &email);        // question secrète du compte ("" si inconnu)
+    static QString questionDe(const QString &email);        // question secrete du compte ("" si inconnu)
     static bool reinitialiserMotDePasse(const QString &email, const QString &reponse,
                                         const QString &nouveauMotDePasse);
 
-    // ----- Statistiques : nombre de membres pour chaque grade (même ordre que grades()) -----
+    // ----- Metier avance : gestion des acces par role -----
+    // Chaque role a certains droits. Le Responsable RH en a plus qu'un simple pompier.
+    enum Droit { VoirPersonnel, GererPersonnel, ExporterPdf, AttribuerRoles, GererAdmins, GererVehicules, NbDroits };
+    static bool autorise(const QString &role, int droit);   // ce role a-t-il ce droit ?
+    static QString libelleDroit(int droit);                 // texte affiche pour un droit
+
+    // ----- Statistiques : nombre de membres pour chaque grade (meme ordre que grades()) -----
     static QList<int> statistiquesParGrade();
 
-    // ----- Contrôle de saisie -----
+    // ----- Controle de saisie -----
     static bool nomValide(const QString &texte);
     static bool telephoneValide(const QString &texte);
     static bool emailValide(const QString &texte);
-    static bool motDePasseValide(const QString &texte);     // 6 caractères min., au moins une lettre et un chiffre
+    static bool motDePasseValide(const QString &texte);     // 6 caracteres min., au moins une lettre et un chiffre
+    static bool codeBadgeValide(const QString &texte);      // vide ou 1 a 6 chiffres
 
     // ----- Outils -----
-    static QString hacher(const QString &texte);            // SHA-256 (le mot de passe n'est jamais stocké en clair)
-    static QString normaliser(const QString &reponse);      // réponse secrète : sans espaces ni majuscules
+    static QString hacher(const QString &texte);            // SHA-256 (le mot de passe n'est jamais stocke en clair)
+    static QString normaliser(const QString &reponse);      // reponse secrete : sans espaces ni majuscules
     static QString derniereErreur();                        // dernier message d'erreur SQL
+    static bool colonneBadgeDisponible();                   // true si PERSONNEL.CODE_BADGE existe en base
 
     // ----- Listes de valeurs -----
     static QStringList grades();
     static QStringList postes();
     static QStringList disponibilites();
     static QStringList questions();
+    static QStringList roles();
 
 private:
     int m_id;
@@ -418,11 +442,13 @@ private:
     QString m_questionSecrete;
     QString m_reponseSecrete;
     QString m_disponibilite;
+    QString m_role;
+    QString m_codeBadge;
 };
 
 // ---------------------------------------------------------------------
-//  2. Modèle d'affichage du tableau : ID "P001", téléphone "22 000 111",
-//     disponibilité colorée. Les données viennent de Personnel::afficher().
+//  2. Modele d'affichage du tableau : ID "P001", telephone "22 000 111",
+//     disponibilite coloree. Les donnees viennent de Personnel::afficher().
 // ---------------------------------------------------------------------
 class PersonnelModel : public QSqlQueryModel
 {
@@ -451,8 +477,8 @@ private:
 };
 
 // ---------------------------------------------------------------------
-//  4. Page "Gestion du personnel" (couche VUE) : aucune requête SQL ici,
-//     tout passe par la classe Personnel. Insérée dans le QStackedWidget
+//  4. Page "Gestion du personnel" (couche VUE) : aucune requete SQL ici,
+//     tout passe par la classe Personnel. Inseree dans le QStackedWidget
 //     de GSmartFireStation (page 1).
 // ---------------------------------------------------------------------
 class PersonnelPage : public QWidget
@@ -463,35 +489,42 @@ public:
     explicit PersonnelPage(QWidget *parent = nullptr);
     ~PersonnelPage();
 
-    bool connexion();                       // dialogue d'authentification (avant d'afficher la fenêtre)
+    bool connexion();                       // dialogue d'authentification (avant d'afficher la fenetre)
     Personnel utilisateurConnecte() const { return m_utilisateur; }
 
 public slots:
-    void rafraichir();                      // recharge le tableau + les statistiques (appelé après connexion)
+    void rafraichir();                      // recharge le tableau + les statistiques (appele apres connexion)
+
+protected:
+    void changeEvent(QEvent *event) override;   // rafraichit la vue quand la fenetre reprend le focus
 
 private slots:
-    void ajouterPersonnel();                // prépare le formulaire pour un nouveau membre
-    void modifierPersonnel();               // charge le membre sélectionné dans le formulaire
+    void ajouterPersonnel();                // prepare le formulaire pour un nouveau membre
+    void modifierPersonnel();               // charge le membre selectionne dans le formulaire
     void supprimerPersonnel();
     void enregistrer();                     // valide le formulaire : INSERT ou UPDATE
     void viderFormulaire();
     void rechercher();
     void trier();
     void exporterPdf();
+    void afficherDroits();                  // tableau des droits de chaque role
 
 private:
     void construireInterface();
     void motDePasseOublie(QWidget *parent);
     bool lireFormulaire(Personnel &p, bool modification);
-    int idSelectionne() const;              // ID de la ligne sélectionnée (0 si aucune)
+    int idSelectionne() const;              // ID de la ligne selectionnee (0 si aucune)
     void mettreAJourStatistiques();
-    void showMessage(const QString &texte, int duree = 0);   // relaie vers la barre d'état de la fenêtre principale
+    bool droit(int numero) const;           // le role de l'utilisateur connecte a-t-il ce droit ?
+    void appliquerDroits();                 // active / desactive les boutons selon le role
+    void showMessage(const QString &texte, int duree = 0);   // relaie vers la barre d'etat de la fenetre principale
     void clearMessage();
 
     QSqlQueryModel *m_model;
     Personnel m_utilisateur;
     int m_idEdition;                        // 0 = nouveau membre, sinon id du membre en modification
-    int m_tri;                              // critère de tri appliqué (0 = ID, 1 = grade, 2 = disponibilité, 3 = nom)
+    int m_tri;                              // critere de tri applique (0 = ID, 1 = grade, 2 = disponibilite, 3 = nom)
+    QString m_roleEdition;                  // role du membre en cours de modification (avant changement)
 
     // Recherche, tri, tableau
     QLineEdit *m_recherche;
@@ -511,10 +544,133 @@ private:
     QComboBox *m_poste;
     QComboBox *m_disponibilite;
     QComboBox *m_question;
+    QComboBox *m_role;
+    QLineEdit *m_codeBadge;
+
+    // Boutons (desactives selon le role)
+    QPushButton *m_btnAjouter;
+    QPushButton *m_btnModifier;
+    QPushButton *m_btnSupprimer;
+    QPushButton *m_btnExport;
+    QPushButton *m_btnEnregistrer;
+    QLabel *m_labelDroits;
 
     // Statistiques
     PersonnelPieChart *m_graphique;
     QLabel *m_labelTotal;
 };
 
+// =====================================================================
+//  MODULE POINTAGE (registre de presence : Arduino -> Qt -> Oracle)
+//  Pont entre la borne Arduino (clavier 4x4) et la base Oracle.
+//
+//  Repartition des responsabilites :
+//    - Arduino_Pointage.ino : lit le clavier et envoie "ID:<code>\n" ;
+//    - Pointage             : valide la trame, applique la regle metier
+//                             ENTREE / SORTIE et ecrit dans Oracle ;
+//    - PointagePage         : recoit le signal QSerialPort::readyRead,
+//                             appelle ce module et affiche le resultat.
+//
+//  Aucune dependance aux widgets dans la classe Pointage : toute la logique
+//  est testable separement de l'interface.
+// =====================================================================
+struct PointageResultat {
+    enum Statut {
+        Succes,
+        IdInconnu,
+        TrameInvalide,
+        ErreurBase
+    };
 
+    Statut statut = ErreurBase;
+    int idPersonnel = 0;
+    QString codeBadge;
+    QString nomComplet;
+    QString grade;
+    QString poste;
+    QString sens;          // "ENTREE" ou "SORTIE"
+    QDateTime dateHeure;
+    QString messageErreur;
+};
+
+class PointageModel : public QSqlQueryModel
+{
+public:
+    explicit PointageModel(QObject *parent = nullptr) : QSqlQueryModel(parent) {}
+    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
+};
+
+class Pointage
+{
+public:
+    // ----- Decoupage et validation des trames serie (Arduino -> Qt) -----
+    static QStringList decouperTrames(QByteArray &tampon);
+    static bool estTrameId(const QString &ligne);
+    static bool extraireCodeBadge(const QString &ligne, QString &codeOut);
+
+    // ----- Regle metier d'alternance -----
+    static QString calculerProchainSens(const QString &dernierSensAujourdhui);
+    static QString libelleSens(const QString &sens);
+
+    // ----- Operations Oracle (colonnes PERSONNEL : CODE_BADGE, DERNIER_POINTAGE, DERNIER_SENS) -----
+    static bool schemaPret(QString *details = nullptr,
+                           const QSqlDatabase &db = QSqlDatabase::database());
+    static bool enregistrerPointage(const QString &codeBadge,
+                                    PointageResultat &resultat,
+                                    const QSqlDatabase &db = QSqlDatabase::database());
+    static QSqlQueryModel *afficherHistorique(bool aujourdhuiSeulement = false,
+                                              const QSqlDatabase &db = QSqlDatabase::database());
+    static QString derniereErreur();
+};
+
+// ---------------------------------------------------------------------
+//  Page "Registre de presence" (couche VUE du pointage) : liaison serie
+//  QSerialPort (lecture seule) + affichage du dernier scan + historique.
+//  Inseree dans le QStackedWidget de GSmartFireStation (page 3).
+// ---------------------------------------------------------------------
+class PointagePage : public QWidget
+{
+    Q_OBJECT
+
+public:
+    explicit PointagePage(QWidget *parent = nullptr);
+    ~PointagePage();
+
+public slots:
+    void rafraichir();                      // ports serie + historique (appele a l'affichage de la page)
+
+protected:
+    void changeEvent(QEvent *event) override;
+
+private slots:
+    void rafraichirPortsSerie();
+    void basculerConnexionArduino();
+    void lireDonneesSerie();
+    void gererErreurSerie();
+    void rafraichirHistoriquePointage();
+    void simulerScanManuel();
+
+private:
+    void construireInterface();
+    void traiterTrameSerie(const QString &ligne);
+    void afficherResultatPointage(const PointageResultat &resultat);
+    // Etat visuel de la liaison serie (bouton Connecter / Deconnecter, libelle de statut colore).
+    void mettreAJourEtatArduino(bool connecte, const QString &portName = QString(),
+                                const QString &erreur = QString());
+    void showMessage(const QString &texte, int duree = 0);
+    void clearMessage();
+
+    // Pointage Arduino (serie + affichage)
+    QSerialPort *m_serial;
+    QByteArray m_serialBuffer;
+    QComboBox *m_comboPorts;
+    QPushButton *m_btnRefreshPorts;
+    QPushButton *m_btnConnecterArduino;
+    QLabel *m_labelEtatArduino;
+    QLabel *m_labelResultatScan;
+    QLabel *m_labelDetailsScan;
+    QLineEdit *m_inputTestId;
+    QCheckBox *m_chkAujourdhui;
+    QTableView *m_tablePointage;
+    QSqlQueryModel *m_modelPointage;
+};

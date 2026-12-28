@@ -42,11 +42,19 @@ bool DatabaseManager::connectInteractive(QWidget *parent)
         "Mot de passe Oracle :", QLineEdit::Password, "", &ok);
     if (!ok) return false;
 
-    const QString connectionName = "SmartFireStationOracle";
-    if (QSqlDatabase::contains(connectionName))
+    // Connexion Qt "par defaut" : ainsi tout QSqlQuery() / QSqlQueryModel sans nom
+    // de connexion (module Personnel, module Pointage) utilise cette meme base.
+    const QString connectionName = QSqlDatabase::defaultConnection;
+    if (QSqlDatabase::contains(connectionName)) {
+        {
+            QSqlDatabase ancienne = QSqlDatabase::database(connectionName, false);
+            if (ancienne.isOpen()) ancienne.close();
+        }
+        s_db = QSqlDatabase();
         QSqlDatabase::removeDatabase(connectionName);
+    }
 
-    s_db = QSqlDatabase::addDatabase("QODBC", connectionName);
+    s_db = QSqlDatabase::addDatabase("QODBC");
     // Qt ajoute lui-même UID= et PWD= à partir de setUserName / setPassword.
     s_db.setDatabaseName(QString("DRIVER={Oracle in XE};DBQ=//%1:%2/%3;")
                              .arg(host.trimmed())
@@ -395,6 +403,11 @@ GSmartFireStation::GSmartFireStation(QWidget *parent)
     m_personnelPage = new PersonnelPage(this);
     ui->stackedWidget->insertWidget(1, m_personnelPage);
     repolish(m_personnelPage); // applique les class="..." de la page Personnel
+
+    // Module Pointage Arduino : page "Registre de présence" en dernier (index 3).
+    m_pointagePage = new PointagePage(this);
+    ui->stackedWidget->addWidget(m_pointagePage);
+    repolish(m_pointagePage);
 }
 
 GSmartFireStation::~GSmartFireStation()
@@ -413,7 +426,12 @@ bool GSmartFireStation::demarrer()
         if (!m_personnelPage->connexion())
             return false;   // l'utilisateur a annulé : main quitte l'application
         Personnel u = m_personnelPage->utilisateurConnecte();
-        ui->labelRole->setText(QString("Connecté : %1 (%2)").arg(u.nomComplet(), u.grade()));
+        ui->labelRole->setText(QString("Connecté : %1 (%2)").arg(u.nomComplet(), u.role()));
+        // Gestion des accès par rôle : seul l'Administrateur et le Chef de garde
+        // peuvent gérer les véhicules (même règle que Personnel::autorise).
+        const bool peutGererVehicules = Personnel::autorise(u.role(), Personnel::GererVehicules);
+        ui->btnNavVehicules->setEnabled(peutGererVehicules);
+        ui->btnGererVehicules->setEnabled(peutGererVehicules);
         m_personnelPage->rafraichir();
     }
     chargerVehiculesExemple();
@@ -425,9 +443,15 @@ bool GSmartFireStation::demarrer()
 }
 
 // ===================== NAVIGATION =====================
-// Affiche la page d'index donné du QStackedWidget : 0 = Dashboard, 1 = Personnel, 2 = Véhicules
+// Affiche la page d'index donné du QStackedWidget : 0 = Dashboard, 1 = Personnel, 2 = Véhicules, 3 = Pointage
 void GSmartFireStation::goToPage(int index)
 {
+    // Gestion des accès par rôle : un rôle sans le droit "Gérer les véhicules"
+    // (Ressources humaines, Pompier) est renvoyé au Dashboard.
+    const QString role = m_personnelPage->utilisateurConnecte().role();
+    if (index == 2 && !role.isEmpty() && !Personnel::autorise(role, Personnel::GererVehicules))
+        index = 0;
+
     ui->stackedWidget->setCurrentIndex(index);
     statusBar()->clearMessage();
 
@@ -435,11 +459,16 @@ void GSmartFireStation::goToPage(int index)
     ui->btnNavDashboard->setChecked(index == 0);
     ui->btnNavPersonnel->setChecked(index == 1);
     ui->btnNavVehicules->setChecked(index == 2);
+    ui->btnNavPointage->setChecked(index == 3);
 
     if (index == 0) {
         // Le personnel a pu être modifié dans la page : on recharge avant de recalculer.
         chargerPersonnelDashboard();
         refreshDashboard(); // le Dashboard est recalculé à chaque affichage
+    } else if (index == 1) {
+        m_personnelPage->rafraichir();   // le badge / le rôle ont pu changer (pointage, SQL Developer...)
+    } else if (index == 3) {
+        m_pointagePage->rafraichir();    // ports série + historique des pointages
     }
 }
 
@@ -456,6 +485,11 @@ void GSmartFireStation::on_btnNavPersonnel_clicked()
 void GSmartFireStation::on_btnNavVehicules_clicked()
 {
     goToPage(2);
+}
+
+void GSmartFireStation::on_btnNavPointage_clicked()
+{
+    goToPage(3);
 }
 
 void GSmartFireStation::on_btnGererPersonnel_clicked()
@@ -662,9 +696,9 @@ void GSmartFireStation::chargerPersonnelDashboard()
 
     QSqlQuery q(DatabaseManager::database());
     q.prepare("SELECT p.id_personnel, p.nom, p.prenom, p.grade, p.disponibilite, "
-              "(SELECT COUNT(*) FROM mission_personnel mp JOIN mission m "
-              "ON m.id_mission=mp.id_mission WHERE mp.id_personnel=p.id_personnel "
-              "AND UPPER(m.etat) IN ('EN COURS','EN_COURS','EN COURS')) "
+              "(SELECT COUNT(*) FROM mission m "
+              "WHERE m.id_personnel = p.id_personnel "
+              "AND UPPER(m.etat) IN ('EN COURS','EN_COURS')) "
               "FROM personnel p ORDER BY p.id_personnel");
     if (!q.exec()) {
         QMessageBox::warning(this, "Erreur Oracle",
@@ -1275,12 +1309,14 @@ void GSmartFireStation::on_btnUtiliserVehicule_clicked()
 // ===================== MODULE PERSONNEL (integrated) =====================
 
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDebug>
 #include <QDesktopServices>
 #include <QDialog>
+#include <QEvent>
 #include <QFileDialog>
 #include <QFrame>
 #include <QGridLayout>
@@ -1297,6 +1333,8 @@ void GSmartFireStation::on_btnUtiliserVehicule_clicked()
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollArea>
+#include <QSerialPort>
+#include <QSerialPortInfo>
 #include <QSizePolicy>
 #include <QSpacerItem>
 #include <QSqlError>
@@ -1310,9 +1348,10 @@ void GSmartFireStation::on_btnUtiliserVehicule_clicked()
 #include <QVariant>
 
 static QString s_erreur; // dernier message d'erreur SQL
+static QString s_erreurPointage; // dernier message d'erreur SQL du pointage
 
 // =====================================================================
-//  2. PERSONNEL (modèle : entité + SQL + métiers + contrôle de saisie)
+//  1. PERSONNEL (modele : entite + SQL + metiers + controle de saisie)
 // =====================================================================
 Personnel::Personnel()
 {
@@ -1322,7 +1361,8 @@ Personnel::Personnel()
 Personnel::Personnel(int id, const QString &nom, const QString &prenom, const QString &grade,
                      const QString &poste, const QString &telephone, const QString &email,
                      const QString &motDePasse, const QString &questionSecrete,
-                     const QString &reponseSecrete, const QString &disponibilite)
+                     const QString &reponseSecrete, const QString &disponibilite,
+                     const QString &role, const QString &codeBadge)
 {
     m_id = id;
     m_nom = nom;
@@ -1335,6 +1375,8 @@ Personnel::Personnel(int id, const QString &nom, const QString &prenom, const QS
     m_questionSecrete = questionSecrete;
     m_reponseSecrete = reponseSecrete;
     m_disponibilite = disponibilite;
+    m_role = role;
+    m_codeBadge = codeBadge;
 }
 
 // ------------------------------------------------------------------
@@ -1342,11 +1384,19 @@ Personnel::Personnel(int id, const QString &nom, const QString &prenom, const QS
 // ------------------------------------------------------------------
 bool Personnel::ajouter() const
 {
-    QSqlQuery query(DatabaseManager::database());
-    query.prepare("INSERT INTO personnel (id_personnel, nom, prenom, grade, poste, telephone, email, "
-                  "mot_de_passe, question_secrete, reponse_secrete, disponibilite) "
-                  "VALUES (seq_personnel.NEXTVAL, :nom, :prenom, :grade, :poste, :telephone, :email, "
-                  ":mdp, :question, :reponse, :dispo)");
+    const bool avecBadge = colonneBadgeDisponible();
+    QSqlQuery query;
+    if (avecBadge) {
+        query.prepare("INSERT INTO personnel (id_personnel, nom, prenom, grade, poste, telephone, email, "
+                      "mot_de_passe, question_secrete, reponse_secrete, disponibilite, role, code_badge) "
+                      "VALUES (seq_personnel.NEXTVAL, :nom, :prenom, :grade, :poste, :telephone, :email, "
+                      ":mdp, :question, :reponse, :dispo, :role, :badge)");
+    } else {
+        query.prepare("INSERT INTO personnel (id_personnel, nom, prenom, grade, poste, telephone, email, "
+                      "mot_de_passe, question_secrete, reponse_secrete, disponibilite, role) "
+                      "VALUES (seq_personnel.NEXTVAL, :nom, :prenom, :grade, :poste, :telephone, :email, "
+                      ":mdp, :question, :reponse, :dispo, :role)");
+    }
     query.bindValue(":nom", m_nom);
     query.bindValue(":prenom", m_prenom);
     query.bindValue(":grade", m_grade);
@@ -1357,6 +1407,11 @@ bool Personnel::ajouter() const
     query.bindValue(":question", m_questionSecrete);
     query.bindValue(":reponse", hacher(normaliser(m_reponseSecrete)));
     query.bindValue(":dispo", m_disponibilite);
+    query.bindValue(":role", m_role);
+    if (avecBadge) {
+        const QString badge = m_codeBadge.trimmed();
+        query.bindValue(":badge", badge.isEmpty() ? QVariant(QMetaType::fromType<QString>()) : QVariant(badge));
+    }
 
     if (!query.exec()) {
         s_erreur = query.lastError().text();
@@ -1371,16 +1426,19 @@ bool Personnel::ajouter() const
 // ------------------------------------------------------------------
 bool Personnel::modifier() const
 {
+    const bool avecBadge = colonneBadgeDisponible();
     QString sql = "UPDATE personnel SET nom = :nom, prenom = :prenom, grade = :grade, poste = :poste, "
                   "telephone = :telephone, email = :email, question_secrete = :question, "
-                  "disponibilite = :dispo";
+                  "disponibilite = :dispo, role = :role";
+    if (avecBadge)
+        sql += ", code_badge = :badge";
     if (!m_motDePasse.isEmpty())
         sql += ", mot_de_passe = :mdp";
     if (!m_reponseSecrete.isEmpty())
         sql += ", reponse_secrete = :reponse";
     sql += " WHERE id_personnel = :id";
 
-    QSqlQuery query(DatabaseManager::database());
+    QSqlQuery query;
     query.prepare(sql);
     query.bindValue(":nom", m_nom);
     query.bindValue(":prenom", m_prenom);
@@ -1390,6 +1448,11 @@ bool Personnel::modifier() const
     query.bindValue(":email", m_email);
     query.bindValue(":question", m_questionSecrete);
     query.bindValue(":dispo", m_disponibilite);
+    query.bindValue(":role", m_role);
+    if (avecBadge) {
+        const QString badge = m_codeBadge.trimmed();
+        query.bindValue(":badge", badge.isEmpty() ? QVariant(QMetaType::fromType<QString>()) : QVariant(badge));
+    }
     if (!m_motDePasse.isEmpty())
         query.bindValue(":mdp", hacher(m_motDePasse));
     if (!m_reponseSecrete.isEmpty())
@@ -1409,7 +1472,7 @@ bool Personnel::modifier() const
 // ------------------------------------------------------------------
 bool Personnel::supprimer(int id)
 {
-    QSqlQuery query(DatabaseManager::database());
+    QSqlQuery query;
     query.prepare("DELETE FROM personnel WHERE id_personnel = :id");
     query.bindValue(":id", id);
 
@@ -1422,11 +1485,13 @@ bool Personnel::supprimer(int id)
 }
 
 // ------------------------------------------------------------------
-//  READ : modèle pour le tableau, avec recherche (ID, nom, prénom ou grade) et tri
+//  READ : modèle pour le tableau, avec recherche (ID, nom, prénom, grade, rôle, badge) et tri
 //  tri : 0 = ID, 1 = grade (du plus élevé au moins élevé), 2 = disponibilité, 3 = nom
 // ------------------------------------------------------------------
 QSqlQueryModel *Personnel::afficher(const QString &recherche, int tri)
 {
+    const bool avecBadge = colonneBadgeDisponible();
+
     QString ordre = "ORDER BY p.id_personnel";
     if (tri == 1)
         ordre = "ORDER BY CASE p.grade WHEN 'Colonel' THEN 1 WHEN 'Commandant' THEN 2 "
@@ -1438,22 +1503,31 @@ QSqlQueryModel *Personnel::afficher(const QString &recherche, int tri)
     else if (tri == 3)
         ordre = "ORDER BY LOWER(p.nom), LOWER(p.prenom)";
 
-    QString sql =
-        "SELECT p.id_personnel, p.nom, p.prenom, p.grade, p.poste, p.telephone, p.disponibilite "
-        "FROM personnel p "
-        "WHERE LOWER(p.nom) LIKE :r1 OR LOWER(p.prenom) LIKE :r2 OR LOWER(p.grade) LIKE :r3 "
-        "OR TO_CHAR(p.id_personnel) LIKE :r4 "
-        "OR LOWER('P' || LPAD(TO_CHAR(p.id_personnel), 3, '0')) LIKE :r5 "
-        + ordre;
+    QString sql = avecBadge
+        ? "SELECT p.id_personnel, p.nom, p.prenom, p.grade, p.poste, p.telephone, p.disponibilite, p.role, p.code_badge "
+          "FROM personnel p "
+          "WHERE LOWER(p.nom) LIKE :r1 OR LOWER(p.prenom) LIKE :r2 OR LOWER(p.grade) LIKE :r3 "
+          "OR TO_CHAR(p.id_personnel) LIKE :r4 "
+          "OR LOWER('P' || LPAD(TO_CHAR(p.id_personnel), 3, '0')) LIKE :r5 "
+          "OR LOWER(p.role) LIKE :r6 OR LOWER(NVL(p.code_badge, '')) LIKE :r7 " + ordre
+        : "SELECT p.id_personnel, p.nom, p.prenom, p.grade, p.poste, p.telephone, p.disponibilite, p.role "
+          "FROM personnel p "
+          "WHERE LOWER(p.nom) LIKE :r1 OR LOWER(p.prenom) LIKE :r2 OR LOWER(p.grade) LIKE :r3 "
+          "OR TO_CHAR(p.id_personnel) LIKE :r4 "
+          "OR LOWER('P' || LPAD(TO_CHAR(p.id_personnel), 3, '0')) LIKE :r5 "
+          "OR LOWER(p.role) LIKE :r6 " + ordre;
 
     QString motif = "%" + recherche.trimmed().toLower() + "%";
-    QSqlQuery query(DatabaseManager::database());
+    QSqlQuery query;
     query.prepare(sql);
     query.bindValue(":r1", motif);
     query.bindValue(":r2", motif);
     query.bindValue(":r3", motif);
     query.bindValue(":r4", motif);
     query.bindValue(":r5", motif);
+    query.bindValue(":r6", motif);
+    if (avecBadge)
+        query.bindValue(":r7", motif);
     if (!query.exec()) {
         s_erreur = query.lastError().text();
         qDebug() << "Erreur afficher :" << s_erreur;
@@ -1468,25 +1542,33 @@ QSqlQueryModel *Personnel::afficher(const QString &recherche, int tri)
     model->setHeaderData(4, Qt::Horizontal, QObject::tr("Poste"));
     model->setHeaderData(5, Qt::Horizontal, QObject::tr("Téléphone"));
     model->setHeaderData(6, Qt::Horizontal, QObject::tr("Disponibilité"));
+    model->setHeaderData(7, Qt::Horizontal, QObject::tr("Rôle"));
+    if (avecBadge)
+        model->setHeaderData(8, Qt::Horizontal, QObject::tr("Code badge"));
     return model;
 }
 
 // Lire un membre (le mot de passe et la réponse ne sont jamais relus)
 bool Personnel::trouver(int id, Personnel &resultat)
 {
-    QSqlQuery query(DatabaseManager::database());
-    query.prepare("SELECT nom, prenom, grade, poste, telephone, email, question_secrete, disponibilite "
-                  "FROM personnel WHERE id_personnel = :id");
+    const bool avecBadge = colonneBadgeDisponible();
+    QSqlQuery query;
+    query.prepare(avecBadge
+                  ? "SELECT nom, prenom, grade, poste, telephone, email, question_secrete, disponibilite, role, code_badge "
+                    "FROM personnel WHERE id_personnel = :id"
+                  : "SELECT nom, prenom, grade, poste, telephone, email, question_secrete, disponibilite, role "
+                    "FROM personnel WHERE id_personnel = :id");
     query.bindValue(":id", id);
     if (!query.exec() || !query.next()) {
         s_erreur = query.lastError().text();
         return false;
     }
+    const QString badge = avecBadge ? query.value(9).toString() : QString();
     resultat = Personnel(id, query.value(0).toString(), query.value(1).toString(),
                          query.value(2).toString(), query.value(3).toString(),
                          query.value(4).toString(), query.value(5).toString(),
                          QString(), query.value(6).toString(), QString(),
-                         query.value(7).toString());
+                         query.value(7).toString(), query.value(8).toString(), badge);
     return true;
 }
 
@@ -1495,8 +1577,8 @@ bool Personnel::trouver(int id, Personnel &resultat)
 // ------------------------------------------------------------------
 bool Personnel::authentifier(const QString &email, const QString &motDePasse, Personnel &connecte)
 {
-    QSqlQuery query(DatabaseManager::database());
-    query.prepare("SELECT id_personnel, nom, prenom, grade, poste FROM personnel "
+    QSqlQuery query;
+    query.prepare("SELECT id_personnel, nom, prenom, grade, poste, role FROM personnel "
                   "WHERE LOWER(email) = :email AND mot_de_passe = :mdp");
     query.bindValue(":email", email.trimmed().toLower());
     query.bindValue(":mdp", hacher(motDePasse));
@@ -1512,6 +1594,7 @@ bool Personnel::authentifier(const QString &email, const QString &motDePasse, Pe
     connecte.setPrenom(query.value(2).toString());
     connecte.setGrade(query.value(3).toString());
     connecte.setPoste(query.value(4).toString());
+    connecte.setRole(query.value(5).toString());
     return true;
 }
 
@@ -1520,7 +1603,7 @@ bool Personnel::authentifier(const QString &email, const QString &motDePasse, Pe
 // ------------------------------------------------------------------
 QString Personnel::questionDe(const QString &email)
 {
-    QSqlQuery query(DatabaseManager::database());
+    QSqlQuery query;
     query.prepare("SELECT question_secrete FROM personnel WHERE LOWER(email) = :email");
     query.bindValue(":email", email.trimmed().toLower());
     if (query.exec() && query.next())
@@ -1531,7 +1614,7 @@ QString Personnel::questionDe(const QString &email)
 bool Personnel::reinitialiserMotDePasse(const QString &email, const QString &reponse,
                                         const QString &nouveauMotDePasse)
 {
-    QSqlQuery query(DatabaseManager::database());
+    QSqlQuery query;
     query.prepare("UPDATE personnel SET mot_de_passe = :mdp "
                   "WHERE LOWER(email) = :email AND reponse_secrete = :reponse");
     query.bindValue(":mdp", hacher(nouveauMotDePasse));
@@ -1546,6 +1629,39 @@ bool Personnel::reinitialiserMotDePasse(const QString &email, const QString &rep
 }
 
 // ------------------------------------------------------------------
+//  Métier avancé : gestion des accès par rôle
+//  Administrateur : tous les droits
+//  Ressources humaines : gère le personnel (ajout, modification, suppression), les rôles et l'export PDF
+//  Chef de garde : consulte le personnel et gère les véhicules
+//  Pompier : consulte seulement
+// ------------------------------------------------------------------
+bool Personnel::autorise(const QString &role, int droit)
+{
+    if (role == "Administrateur")
+        return true;
+    if (droit == VoirPersonnel)
+        return true;                                    // tout le monde peut consulter
+    if (role == "Ressources humaines")
+        return droit == GererPersonnel || droit == ExporterPdf || droit == AttribuerRoles;
+    if (role == "Chef de garde")
+        return droit == GererVehicules;
+    return false;                                       // Pompier : aucun autre droit
+}
+
+QString Personnel::libelleDroit(int droit)
+{
+    switch (droit) {
+    case VoirPersonnel:   return "Consulter la liste du personnel";
+    case GererPersonnel:  return "Ajouter / modifier / supprimer le personnel";
+    case ExporterPdf:     return "Exporter la liste en PDF";
+    case AttribuerRoles:  return "Attribuer les rôles";
+    case GererAdmins:     return "Gérer les comptes Administrateur";
+    case GererVehicules:  return "Gérer les véhicules";
+    }
+    return QString();
+}
+
+// ------------------------------------------------------------------
 //  Statistiques : nombre de membres par grade (grades sans membre = 0)
 // ------------------------------------------------------------------
 QList<int> Personnel::statistiquesParGrade()
@@ -1555,7 +1671,7 @@ QList<int> Personnel::statistiquesParGrade()
     for (int i = 0; i < liste.size(); i++)
         resultat << 0;
 
-    QSqlQuery query(DatabaseManager::database());
+    QSqlQuery query;
     query.prepare("SELECT grade, COUNT(*) FROM personnel GROUP BY grade");
     if (!query.exec()) {
         s_erreur = query.lastError().text();
@@ -1608,6 +1724,15 @@ bool Personnel::motDePasseValide(const QString &texte)
     return lettre && chiffre;
 }
 
+bool Personnel::codeBadgeValide(const QString &texte)
+{
+    const QString propre = texte.trimmed();
+    if (propre.isEmpty())
+        return true;
+    static const QRegularExpression re("^[0-9]{1,6}$");
+    return re.match(propre).hasMatch();
+}
+
 // ------------------------------------------------------------------
 //  Outils
 // ------------------------------------------------------------------
@@ -1624,6 +1749,15 @@ QString Personnel::normaliser(const QString &reponse)
 QString Personnel::derniereErreur()
 {
     return s_erreur;
+}
+
+bool Personnel::colonneBadgeDisponible()
+{
+    QSqlQuery query;
+    if (!query.exec("SELECT COUNT(*) FROM user_tab_columns "
+                    "WHERE table_name = 'PERSONNEL' AND column_name = 'CODE_BADGE'"))
+        return false;
+    return query.next() && query.value(0).toInt() > 0;
 }
 
 QStringList Personnel::grades()
@@ -1650,8 +1784,13 @@ QStringList Personnel::questions()
                          << "Quel est le nom de votre meilleur ami d'enfance ?";
 }
 
+QStringList Personnel::roles()
+{
+    return QStringList() << "Administrateur" << "Ressources humaines" << "Chef de garde" << "Pompier";
+}
+
 // =====================================================================
-//  3. PERSONNELMODEL (affichage du tableau)
+//  2. PERSONNELMODEL (affichage du tableau)
 //  Rôle Qt::UserRole : valeur brute de la cellule (sert à retrouver l'ID numérique).
 // =====================================================================
 QVariant PersonnelModel::data(const QModelIndex &index, int role) const
@@ -1674,6 +1813,8 @@ QVariant PersonnelModel::data(const QModelIndex &index, int role) const
             if (tel.length() == 8)
                 return tel.left(2) + " " + tel.mid(2, 3) + " " + tel.mid(5);
         }
+        if (colonne == 8 && brut.toString().trimmed().isEmpty())
+            return QStringLiteral("—");
         return brut;
     }
 
@@ -1694,7 +1835,7 @@ QVariant PersonnelModel::data(const QModelIndex &index, int role) const
 }
 
 // =====================================================================
-//  4. PERSONNELPIECHART (diagramme circulaire avec légende)
+//  3. PERSONNELPIECHART (diagramme circulaire avec légende)
 // =====================================================================
 PersonnelPieChart::PersonnelPieChart(QWidget *parent)
     : QWidget(parent)
@@ -1790,7 +1931,281 @@ void PersonnelPieChart::paintEvent(QPaintEvent *)
 }
 
 // =====================================================================
-//  5. PERSONNELPAGE (vue : page intégrée à la fenêtre principale)
+//  4. POINTAGEMODEL + POINTAGE (logique du registre de presence)
+//  Chaine complete : clavier 4x4 -> Arduino -> USB serie -> Qt (QSerialPort)
+//                    -> Pointage::enregistrerPointage() -> UPDATE PERSONNEL
+//                    (DERNIER_POINTAGE / DERNIER_SENS : pas de table separee)
+// =====================================================================
+QVariant PointageModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid())
+        return QVariant();
+
+    const int colonne = index.column();
+    const QVariant brut = QSqlQueryModel::data(index, Qt::DisplayRole);
+
+    if (role == Qt::DisplayRole) {
+        if (colonne == 3)
+            return Pointage::libelleSens(brut.toString());
+        return brut;
+    }
+
+    if (colonne == 3 && role == Qt::ForegroundRole) {
+        const QString sens = brut.toString().trimmed().toUpper();
+        if (sens == "ENTREE")
+            return QColor("#2E7D32");
+        if (sens == "SORTIE")
+            return QColor("#1F4E79");
+    }
+
+    if (colonne == 3 && role == Qt::FontRole) {
+        QFont police;
+        police.setBold(true);
+        return police;
+    }
+
+    return QSqlQueryModel::data(index, role);
+}
+
+// ---------------------------------------------------------------------
+//  Découpage et validation des trames série
+// ---------------------------------------------------------------------
+QStringList Pointage::decouperTrames(QByteArray &tampon)
+{
+    // Le port serie livre des octets sans notion de "ligne" : on accumule
+    // dans le tampon et on n'extrait que les lignes completes ('\n').
+    // Ce qui reste (trame partielle) attend le prochain signal readyRead.
+    QStringList lignes;
+    int pos = -1;
+    while ((pos = tampon.indexOf('\n')) != -1) {
+        QByteArray ligneBrute = tampon.left(pos);
+        tampon.remove(0, pos + 1);
+        QString ligne = QString::fromUtf8(ligneBrute).trimmed();
+        if (!ligne.isEmpty())
+            lignes.append(ligne);
+    }
+    return lignes;
+}
+
+bool Pointage::estTrameId(const QString &ligne)
+{
+    // Une trame valide envoyee par l'Arduino commence toujours par "ID:"
+    // (voir la touche '#' dans Arduino_Pointage.ino).
+    return ligne.trimmed().startsWith("ID:");
+}
+
+bool Pointage::extraireCodeBadge(const QString &ligne, QString &codeOut)
+{
+    // Le .ino limite deja la saisie a 6 chiffres, mais on revalide cote PC :
+    // ne jamais faire confiance a ce qui arrive du port serie.
+    // Format attendu : ID: puis 1 a 6 chiffres, rien d'autre.
+    const QString propre = ligne.trimmed();
+    if (!estTrameId(propre))
+        return false;
+
+    static const QRegularExpression re("^ID:([0-9]{1,6})$");
+    const QRegularExpressionMatch match = re.match(propre);
+    if (!match.hasMatch())
+        return false;
+
+    codeOut = match.captured(1);
+    return true;
+}
+
+// ---------------------------------------------------------------------
+//  Règle d'alternance ENTREE / SORTIE
+// ---------------------------------------------------------------------
+QString Pointage::calculerProchainSens(const QString &dernierSensAujourdhui)
+{
+    // Regle metier (equivalent d'une pointeuse) :
+    //   - aucun pointage aujourd'hui -> l'agent arrive   -> ENTREE
+    //   - dernier pointage = SORTIE  -> il revient       -> ENTREE
+    //   - dernier pointage = ENTREE  -> il repart        -> SORTIE
+    // Exemple : 08:00 ENTREE, 12:00 SORTIE, 13:00 ENTREE, 17:00 SORTIE.
+    const QString dernier = dernierSensAujourdhui.trimmed().toUpper();
+    if (dernier.isEmpty() || dernier == "SORTIE")
+        return QStringLiteral("ENTREE");
+    return QStringLiteral("SORTIE");
+}
+
+QString Pointage::libelleSens(const QString &sens)
+{
+    const QString s = sens.trimmed().toUpper();
+    if (s == "ENTREE")
+        return QStringLiteral("ENTRÉE");
+    if (s == "SORTIE")
+        return QStringLiteral("SORTIE");
+    return sens;
+}
+
+// ---------------------------------------------------------------------
+//  Vérification du schéma Oracle
+// ---------------------------------------------------------------------
+bool Pointage::schemaPret(QString *details, const QSqlDatabase &db)
+{
+    // Pas de table POINTAGE : le dernier passage de chaque agent est stocke
+    // directement dans sa ligne PERSONNEL (DERNIER_POINTAGE + DERNIER_SENS).
+    // On verifie que le script database.sql (colonnes code_badge,
+    // dernier_pointage, dernier_sens) a bien ete joue.
+    if (!db.isOpen()) {
+        if (details)
+            *details = QStringLiteral("Connexion à la base Oracle fermée.");
+        return false;
+    }
+
+    QSqlQuery qCol(db);
+    if (!qCol.exec("SELECT COUNT(*) FROM user_tab_columns "
+                   "WHERE table_name = 'PERSONNEL' "
+                   "AND column_name IN ('CODE_BADGE', 'DERNIER_POINTAGE', 'DERNIER_SENS')")
+        || !qCol.next()) {
+        s_erreurPointage = qCol.lastError().text();
+        if (details)
+            *details = s_erreurPointage;
+        return false;
+    }
+    if (qCol.value(0).toInt() < 3) {
+        if (details)
+            *details = QStringLiteral("Colonnes manquantes sur PERSONNEL (CODE_BADGE, DERNIER_POINTAGE, DERNIER_SENS). "
+                                      "Exécutez database.sql dans SQL Developer.");
+        return false;
+    }
+
+    return true;
+}
+
+// ---------------------------------------------------------------------
+//  Enregistrement d'un pointage dans Oracle (UPDATE PERSONNEL)
+// ---------------------------------------------------------------------
+bool Pointage::enregistrerPointage(const QString &codeBadge, PointageResultat &resultat, const QSqlDatabase &db)
+{
+    resultat = PointageResultat();
+    const QString code = codeBadge.trimmed();
+    resultat.codeBadge = code;
+
+    static const QRegularExpression reCode("^[0-9]{1,6}$");
+    if (!reCode.match(code).hasMatch()) {
+        resultat.statut = PointageResultat::TrameInvalide;
+        resultat.messageErreur = QStringLiteral("ID invalide (1 à 6 chiffres requis).");
+        return false;
+    }
+
+    if (!db.isOpen()) {
+        resultat.statut = PointageResultat::ErreurBase;
+        resultat.messageErreur = QStringLiteral("Base de données non connectée.");
+        return false;
+    }
+
+    // 1. Le badge saisi doit correspondre a un agent existant.
+    //    CODE_BADGE est unique (index UQ_PERSONNEL_CODE_BADGE) ; TRIM pour
+    //    tolerer d'eventuels espaces stockes en base.
+    //    On lit en meme temps le dernier sens DU JOUR deja stocke dans la
+    //    ligne PERSONNEL : CASE renvoie NULL si le dernier pointage date
+    //    d'un autre jour (ou n'existe pas) -> on repart a zero -> ENTREE.
+    QSqlQuery qPers(db);
+    qPers.prepare("SELECT id_personnel, nom, prenom, grade, poste, code_badge, "
+                  "       CASE WHEN TRUNC(dernier_pointage) = TRUNC(SYSDATE) "
+                  "            THEN dernier_sens ELSE NULL END "
+                  "FROM personnel WHERE TRIM(code_badge) = :code");
+    qPers.bindValue(":code", code);
+
+    if (!qPers.exec()) {
+        s_erreurPointage = qPers.lastError().text();
+        resultat.statut = PointageResultat::ErreurBase;
+        resultat.messageErreur = s_erreurPointage;
+        qDebug() << "Erreur recherche badge :" << s_erreurPointage;
+        return false;
+    }
+
+    if (!qPers.next()) {
+        resultat.statut = PointageResultat::IdInconnu;
+        resultat.messageErreur = QString("ID inconnu (%1)").arg(code);
+        return false;
+    }
+
+    const int idPersonnel = qPers.value(0).toInt();
+    const QString nom = qPers.value(1).toString();
+    const QString prenom = qPers.value(2).toString();
+    const QString grade = qPers.value(3).toString();
+    const QString poste = qPers.value(4).toString();
+    const QString badgeBase = qPers.value(5).toString().trimmed();
+    const QString dernierSens = qPers.value(6).toString();
+
+    const QString nouveauSens = calculerProchainSens(dernierSens);
+
+    // 2. Mise a jour de LA ligne de l'agent (pas de table separee) :
+    //    DERNIER_POINTAGE = heure serveur (SYSDATE), DERNIER_SENS = ENTREE/SORTIE.
+    QSqlQuery qUpdate(db);
+    qUpdate.prepare("UPDATE personnel "
+                    "SET dernier_pointage = SYSDATE, dernier_sens = :sens "
+                    "WHERE id_personnel = :id");
+    qUpdate.bindValue(":sens", nouveauSens);
+    qUpdate.bindValue(":id", idPersonnel);
+
+    if (!qUpdate.exec()) {
+        s_erreurPointage = qUpdate.lastError().text();
+        resultat.statut = PointageResultat::ErreurBase;
+        resultat.messageErreur = s_erreurPointage;
+        qDebug() << "Erreur mise a jour pointage :" << s_erreurPointage;
+        return false;
+    }
+
+    resultat.statut = PointageResultat::Succes;
+    resultat.idPersonnel = idPersonnel;
+    resultat.codeBadge = badgeBase;
+    resultat.nomComplet = prenom + " " + nom;
+    resultat.grade = grade;
+    resultat.poste = poste;
+    resultat.sens = nouveauSens;
+    resultat.dateHeure = QDateTime::currentDateTime();
+    return true;
+}
+
+// ---------------------------------------------------------------------
+//  Historique des pointages (une ligne par agent ayant déjà pointé)
+// ---------------------------------------------------------------------
+QSqlQueryModel *Pointage::afficherHistorique(bool aujourdhuiSeulement, const QSqlDatabase &db)
+{
+    // Plus de table POINTAGE : chaque agent porte son dernier passage dans
+    // PERSONNEL (DERNIER_POINTAGE / DERNIER_SENS). On affiche donc une ligne
+    // par agent ayant deja pointe, du passage le plus recent au plus ancien.
+    QString sql =
+        "SELECT p.id_personnel, "
+        "       p.prenom || ' ' || p.nom AS agent, "
+        "       p.code_badge, "
+        "       p.dernier_sens AS sens, "
+        "       TO_CHAR(p.dernier_pointage, 'DD/MM/YYYY HH24:MI:SS') AS date_heure "
+        "FROM personnel p "
+        "WHERE p.dernier_pointage IS NOT NULL ";
+
+    if (aujourdhuiSeulement)
+        sql += "AND TRUNC(p.dernier_pointage) = TRUNC(SYSDATE) ";
+
+    sql += "ORDER BY p.dernier_pointage DESC";
+
+    QSqlQuery query(db);
+    query.prepare(sql);
+    if (!query.exec()) {
+        s_erreurPointage = query.lastError().text();
+        qDebug() << "Erreur afficherHistorique :" << s_erreurPointage;
+    }
+
+    PointageModel *model = new PointageModel();
+    model->setQuery(std::move(query));
+    model->setHeaderData(0, Qt::Horizontal, QObject::tr("ID"));
+    model->setHeaderData(1, Qt::Horizontal, QObject::tr("Agent"));
+    model->setHeaderData(2, Qt::Horizontal, QObject::tr("Code badge"));
+    model->setHeaderData(3, Qt::Horizontal, QObject::tr("Sens"));
+    model->setHeaderData(4, Qt::Horizontal, QObject::tr("Date et heure"));
+    return model;
+}
+
+QString Pointage::derniereErreur()
+{
+    return s_erreurPointage;
+}
+
+// =====================================================================
+//  5. PERSONNELPAGE (vue : page intégrée à la fenêtre principale, index 1)
 // =====================================================================
 PersonnelPage::PersonnelPage(QWidget *parent)
     : QWidget(parent), m_model(nullptr), m_idEdition(0), m_tri(0)
@@ -1798,6 +2213,7 @@ PersonnelPage::PersonnelPage(QWidget *parent)
     setObjectName("pagePersonnel");
     construireInterface();
     viderFormulaire();
+    appliquerDroits();   // avant authentification : consultation seule
     // Les donnees sont chargees par la fenetre principale apres la connexion
     // Oracle (appel de rafraichir() depuis GSmartFireStation::demarrer()).
 }
@@ -1840,9 +2256,9 @@ void PersonnelPage::construireInterface()
     entete->addStretch();
     vPage->addLayout(entete);
 
-    QLabel *sousTitre = new QLabel("CRUD, recherche, tri, export et statistiques");
-    sousTitre->setProperty("class", "pageSubtitle");
-    vPage->addWidget(sousTitre);
+    m_labelDroits = new QLabel("CRUD, recherche, tri, export et statistiques");
+    m_labelDroits->setProperty("class", "pageSubtitle");
+    vPage->addWidget(m_labelDroits);
 
     QFrame *separateur = new QFrame();
     separateur->setFrameShape(QFrame::HLine);
@@ -1860,7 +2276,7 @@ void PersonnelPage::construireInterface()
     laBarreOutils->setContentsMargins(18, 12, 18, 12);
 
     m_recherche = new QLineEdit();
-    m_recherche->setPlaceholderText("Nom / ID / Grade");
+    m_recherche->setPlaceholderText("Nom / ID / Grade / Rôle");
     m_recherche->setClearButtonEnabled(true);
     m_recherche->setMinimumWidth(220);
     m_comboTri = new QComboBox();
@@ -1871,9 +2287,11 @@ void PersonnelPage::construireInterface()
     btnRechercher->setProperty("class", "btnPrimary");
     QPushButton *btnTrier = new QPushButton("Trier");
     btnTrier->setProperty("class", "btnSecondary");
-    QPushButton *btnExport = new QPushButton("Exporter PDF");
-    btnExport->setProperty("class", "btnSecondary");
-    for (QPushButton *b : {btnRechercher, btnTrier, btnExport})
+    m_btnExport = new QPushButton("Exporter PDF");
+    m_btnExport->setProperty("class", "btnSecondary");
+    QPushButton *btnDroits = new QPushButton("Droits d'accès");
+    btnDroits->setProperty("class", "btnSecondary");
+    for (QPushButton *b : {btnRechercher, btnTrier, m_btnExport, btnDroits})
         b->setCursor(Qt::PointingHandCursor);
 
     laBarreOutils->addWidget(new QLabel("Recherche :"));
@@ -1882,7 +2300,8 @@ void PersonnelPage::construireInterface()
     laBarreOutils->addWidget(m_comboTri);
     laBarreOutils->addWidget(btnRechercher);
     laBarreOutils->addWidget(btnTrier);
-    laBarreOutils->addWidget(btnExport);
+    laBarreOutils->addWidget(m_btnExport);
+    laBarreOutils->addWidget(btnDroits);
     laBarreOutils->addStretch();
     vPage->addWidget(barre);
 
@@ -1913,13 +2332,13 @@ void PersonnelPage::construireInterface()
     QHBoxLayout *laActions = new QHBoxLayout(actions);
     laActions->setContentsMargins(0, 8, 0, 0);
     laActions->setSpacing(10);
-    QPushButton *btnAjouter = new QPushButton("Ajouter");
-    btnAjouter->setProperty("class", "btnSuccess");
-    QPushButton *btnModifier = new QPushButton("Modifier");
-    btnModifier->setProperty("class", "btnSecondary");
-    QPushButton *btnSupprimer = new QPushButton("Supprimer");
-    btnSupprimer->setProperty("class", "btnDanger");
-    for (QPushButton *b : {btnAjouter, btnModifier, btnSupprimer}) {
+    m_btnAjouter = new QPushButton("Ajouter");
+    m_btnAjouter->setProperty("class", "btnSuccess");
+    m_btnModifier = new QPushButton("Modifier");
+    m_btnModifier->setProperty("class", "btnSecondary");
+    m_btnSupprimer = new QPushButton("Supprimer");
+    m_btnSupprimer->setProperty("class", "btnDanger");
+    for (QPushButton *b : {m_btnAjouter, m_btnModifier, m_btnSupprimer}) {
         b->setCursor(Qt::PointingHandCursor);
         laActions->addWidget(b);
     }
@@ -1953,6 +2372,11 @@ void PersonnelPage::construireInterface()
     m_reponse = new QLineEdit();
     m_question = new QComboBox();
     m_question->addItems(Personnel::questions());
+    m_role = new QComboBox();
+    m_role->addItems(Personnel::roles());
+    m_codeBadge = new QLineEdit();
+    m_codeBadge->setPlaceholderText("Ex: 001 (1 à 6 chiffres)");
+    m_codeBadge->setMaxLength(6);
 
     QGridLayout *grille = new QGridLayout(m_formulaire);
     grille->setContentsMargins(8, 12, 8, 8);
@@ -1982,18 +2406,20 @@ void PersonnelPage::construireInterface()
     ajouterChamp(1, 2, 1, "Mot de passe", m_motDePasse);
     ajouterChamp(1, 3, 2, "Question secrète", m_question);
     ajouterChamp(1, 5, 1, "Réponse secrète", m_reponse);
+    ajouterChamp(2, 0, 1, "Rôle", m_role);
+    ajouterChamp(2, 1, 1, "Code badge (borne Arduino)", m_codeBadge);
     for (int c = 0; c < 6; ++c)
         grille->setColumnStretch(c, 1);
 
-    QPushButton *btnEnregistrer = new QPushButton("Enregistrer");
-    btnEnregistrer->setObjectName("btnValiderPersonnelInline");
-    btnEnregistrer->setStyleSheet("QPushButton { background:#1F4E79; color:white; border-radius:5px; padding:6px 10px; font-weight:600; }");
+    m_btnEnregistrer = new QPushButton("Enregistrer");
+    m_btnEnregistrer->setObjectName("btnValiderPersonnelInline");
+    m_btnEnregistrer->setStyleSheet("QPushButton { background:#1F4E79; color:white; border-radius:5px; padding:6px 10px; font-weight:600; }");
     QPushButton *btnEffacer = new QPushButton("Effacer");
     btnEffacer->setObjectName("btnAnnulerPersonnelInline");
     QHBoxLayout *boutonsForm = new QHBoxLayout;
-    boutonsForm->addWidget(btnEnregistrer);
+    boutonsForm->addWidget(m_btnEnregistrer);
     boutonsForm->addWidget(btnEffacer);
-    grille->addLayout(boutonsForm, 2, 0, 1, 6);
+    grille->addLayout(boutonsForm, 2, 2, 1, 4, Qt::AlignBottom);
     gauche->addWidget(m_formulaire);
 
     // ----- Colonne droite : statistiques -----
@@ -2038,15 +2464,16 @@ void PersonnelPage::construireInterface()
     droite->addItem(new QSpacerItem(20, 40, QSizePolicy::Minimum, QSizePolicy::Expanding));
 
     // ----- Connexions signaux / slots -----
-    connect(btnAjouter, &QPushButton::clicked, this, &PersonnelPage::ajouterPersonnel);
-    connect(btnModifier, &QPushButton::clicked, this, &PersonnelPage::modifierPersonnel);
-    connect(btnSupprimer, &QPushButton::clicked, this, &PersonnelPage::supprimerPersonnel);
-    connect(btnEnregistrer, &QPushButton::clicked, this, &PersonnelPage::enregistrer);
+    connect(m_btnAjouter, &QPushButton::clicked, this, &PersonnelPage::ajouterPersonnel);
+    connect(m_btnModifier, &QPushButton::clicked, this, &PersonnelPage::modifierPersonnel);
+    connect(m_btnSupprimer, &QPushButton::clicked, this, &PersonnelPage::supprimerPersonnel);
+    connect(m_btnEnregistrer, &QPushButton::clicked, this, &PersonnelPage::enregistrer);
     connect(btnEffacer, &QPushButton::clicked, this, &PersonnelPage::viderFormulaire);
     connect(btnRechercher, &QPushButton::clicked, this, &PersonnelPage::rechercher);
     connect(m_recherche, &QLineEdit::textChanged, this, &PersonnelPage::rechercher);   // recherche pendant la frappe
     connect(btnTrier, &QPushButton::clicked, this, &PersonnelPage::trier);
-    connect(btnExport, &QPushButton::clicked, this, &PersonnelPage::exporterPdf);
+    connect(m_btnExport, &QPushButton::clicked, this, &PersonnelPage::exporterPdf);
+    connect(btnDroits, &QPushButton::clicked, this, &PersonnelPage::afficherDroits);
     connect(m_table, &QTableView::doubleClicked, this, &PersonnelPage::modifierPersonnel);   // double-clic = modifier
 }
 
@@ -2129,7 +2556,8 @@ bool PersonnelPage::connexion()
     if (dlg.exec() != QDialog::Accepted)
         return false;
 
-    return true;   // la fenêtre principale lit utilisateurConnecte() et affiche le rôle
+    appliquerDroits();   // boutons actifs ou non selon le rôle connecté
+    return true;         // la fenêtre principale lit utilisateurConnecte() et affiche le rôle
 }
 
 // ------------------------------------------------------------------
@@ -2238,6 +2666,8 @@ bool PersonnelPage::lireFormulaire(Personnel &p, bool modification)
         erreur = "Mot de passe : 6 caractères minimum, avec au moins une lettre et un chiffre.";
     else if (!modification && m_reponse->text().trimmed().length() < 2)
         erreur = "Réponse secrète obligatoire (2 caractères minimum).";
+    else if (!Personnel::codeBadgeValide(m_codeBadge->text()))
+        erreur = "Le code badge doit contenir entre 1 et 6 chiffres (ex: 001).";
 
     if (!erreur.isEmpty()) {
         QMessageBox::warning(this, "Saisie incorrecte", erreur);
@@ -2257,6 +2687,8 @@ bool PersonnelPage::lireFormulaire(Personnel &p, bool modification)
     p.setQuestionSecrete(m_question->currentText());
     p.setReponseSecrete(m_reponse->text());
     p.setDisponibilite(m_disponibilite->currentText());
+    p.setRole(m_role->currentText());
+    p.setCodeBadge(m_codeBadge->text().trimmed());
     return true;
 }
 
@@ -2267,6 +2699,10 @@ bool PersonnelPage::lireFormulaire(Personnel &p, bool modification)
 // Bouton "Ajouter" : le formulaire est vidé, puis "Enregistrer" crée le membre
 void PersonnelPage::ajouterPersonnel()
 {
+    if (!droit(Personnel::GererPersonnel)) {
+        QMessageBox::warning(this, "Accès refusé", "Votre rôle ne permet pas d'ajouter du personnel.");
+        return;
+    }
     viderFormulaire();
     m_formulaire->setTitle("Ajouter un personnel — remplissez la fiche ci-dessous");
     m_nom->setFocus();
@@ -2281,13 +2717,22 @@ void PersonnelPage::modifierPersonnel()
         QMessageBox::information(this, "Modifier un personnel", "Sélectionnez d'abord un personnel dans la liste.");
         return;
     }
+    if (!droit(Personnel::GererPersonnel)) {
+        QMessageBox::warning(this, "Accès refusé", "Votre rôle ne permet pas de modifier le personnel.");
+        return;
+    }
     Personnel p;
     if (!Personnel::trouver(id, p)) {
         QMessageBox::critical(this, "Base de données", "Impossible de lire ce membre du personnel.");
         return;
     }
+    if (p.role() == "Administrateur" && !droit(Personnel::GererAdmins)) {
+        QMessageBox::warning(this, "Accès refusé", "Seul un Administrateur peut modifier un compte Administrateur.");
+        return;
+    }
 
     m_idEdition = id;
+    m_roleEdition = p.role();
     m_labelId->setText(QString("P%1").arg(id, 3, 10, QChar('0')));
     m_nom->setText(p.nom());
     m_prenom->setText(p.prenom());
@@ -2297,6 +2742,8 @@ void PersonnelPage::modifierPersonnel()
     m_poste->setCurrentText(p.poste());
     m_question->setCurrentText(p.questionSecrete());
     m_disponibilite->setCurrentText(p.disponibilite());
+    m_role->setCurrentText(p.role());
+    m_codeBadge->setText(p.codeBadge());
     m_motDePasse->clear();
     m_motDePasse->setPlaceholderText("Laisser vide = inchangé");
     m_reponse->clear();
@@ -2309,23 +2756,46 @@ void PersonnelPage::modifierPersonnel()
 // Bouton "Enregistrer" : INSERT (nouveau membre) ou UPDATE (membre en modification)
 void PersonnelPage::enregistrer()
 {
+    if (!droit(Personnel::GererPersonnel)) {
+        QMessageBox::warning(this, "Accès refusé", "Votre rôle ne permet pas d'enregistrer du personnel.");
+        return;
+    }
     bool modification = (m_idEdition != 0);
     Personnel p;
     if (!lireFormulaire(p, modification))
         return;
 
+    // Contrôle des rôles : seul un Administrateur peut créer un autre Administrateur,
+    // et personne ne change son propre rôle.
+    QString nouveauRole = p.role();
+    QString ancienRole = modification ? m_roleEdition : QString();
+    if (nouveauRole != ancienRole) {
+        if (!droit(Personnel::AttribuerRoles)) {
+            QMessageBox::warning(this, "Accès refusé", "Votre rôle ne permet pas d'attribuer un rôle.");
+            return;
+        }
+        if (nouveauRole == "Administrateur" && !droit(Personnel::GererAdmins)) {
+            QMessageBox::warning(this, "Accès refusé", "Seul un Administrateur peut donner le rôle Administrateur.");
+            return;
+        }
+        if (modification && m_idEdition == m_utilisateur.id()) {
+            QMessageBox::warning(this, "Rôle", "Vous ne pouvez pas changer votre propre rôle.");
+            return;
+        }
+    }
+
     if (modification) {
         p.setId(m_idEdition);
         if (!p.modifier()) {
             QMessageBox::critical(this, "Base de données",
-                                  "La modification a échoué (cet email est peut-être déjà utilisé).");
+                                  "La modification a échoué (cet email ou ce code badge est peut-être déjà utilisé).");
             return;
         }
         showMessage("Personnel modifié avec succès.", 4000);
     } else {
         if (!p.ajouter()) {
             QMessageBox::critical(this, "Base de données",
-                                  "L'ajout a échoué (cet email est peut-être déjà utilisé).");
+                                  "L'ajout a échoué (cet email ou ce code badge est peut-être déjà utilisé).");
             return;
         }
         showMessage("Personnel ajouté avec succès.", 4000);
@@ -2345,8 +2815,16 @@ void PersonnelPage::supprimerPersonnel()
         QMessageBox::warning(this, "Supprimer un personnel", "Vous ne pouvez pas supprimer le compte connecté.");
         return;
     }
+    if (!droit(Personnel::GererPersonnel)) {
+        QMessageBox::warning(this, "Accès refusé", "Votre rôle ne permet pas de supprimer du personnel.");
+        return;
+    }
     Personnel p;
     Personnel::trouver(id, p);
+    if (p.role() == "Administrateur" && !droit(Personnel::GererAdmins)) {
+        QMessageBox::warning(this, "Accès refusé", "Seul un Administrateur peut supprimer un compte Administrateur.");
+        return;
+    }
     if (QMessageBox::question(this, "Supprimer un personnel",
                               "Voulez-vous vraiment supprimer " + p.nomComplet() + " ?") != QMessageBox::Yes)
         return;
@@ -2363,6 +2841,7 @@ void PersonnelPage::supprimerPersonnel()
 void PersonnelPage::viderFormulaire()
 {
     m_idEdition = 0;
+    m_roleEdition.clear();
     m_labelId->setText("(automatique)");
     m_nom->clear();
     m_prenom->clear();
@@ -2376,6 +2855,13 @@ void PersonnelPage::viderFormulaire()
     m_poste->setCurrentIndex(0);
     m_question->setCurrentIndex(0);
     m_disponibilite->setCurrentText("Disponible");
+    m_role->setCurrentText("Pompier");
+    m_codeBadge->clear();
+    const bool badgeDispo = Personnel::colonneBadgeDisponible();
+    m_codeBadge->setEnabled(badgeDispo);
+    m_codeBadge->setToolTip(badgeDispo
+                            ? QStringLiteral("Identifiant numérique (1 à 6 chiffres) utilisé sur le clavier Arduino")
+                            : QStringLiteral("Exécutez database.sql pour activer la colonne CODE_BADGE"));
     m_formulaire->setTitle("Fiche du personnel — remplissez les champs puis validez");
     m_table->clearSelection();
 }
@@ -2409,6 +2895,17 @@ void PersonnelPage::rafraichir()
     delete m_model;
     m_model = nouveau;
 
+    // Requête en échec (0 colonne) : on prévient au lieu de planter
+    // (cause fréquente : la base n'a pas été recréée avec le nouveau database.sql)
+    if (m_model->columnCount() == 0) {
+        if (QSqlDatabase::database().isOpen()) {
+            QMessageBox::critical(this, "Base de données",
+                                  "Impossible de lire la table PERSONNEL.\n\n" + Personnel::derniereErreur() +
+                                  "\n\nExécutez le fichier database.sql (nouvelle version avec les colonnes ROLE et CODE_BADGE) dans SQL Developer.");
+        }
+        return;
+    }
+
     // Colonnes : ID étroite, les autres se partagent la place
     QHeaderView *entete = m_table->horizontalHeader();
     entete->setSectionResizeMode(QHeaderView::Stretch);
@@ -2416,6 +2913,18 @@ void PersonnelPage::rafraichir()
     entete->resizeSection(0, 70);
 
     mettreAJourStatistiques();
+}
+
+// Si le badge est modifie hors de l'application (SQL Developer) ou via le
+// pointage Arduino, la page relit la base des qu'elle reprend le focus.
+void PersonnelPage::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+
+    if (event->type() != QEvent::ActivationChange || !window() || !window()->isActiveWindow() || !isVisible())
+        return;
+    if (m_table)
+        rafraichir();
 }
 
 // ID du membre sélectionné dans le tableau (0 si aucune ligne n'est sélectionnée)
@@ -2443,6 +2952,10 @@ void PersonnelPage::mettreAJourStatistiques()
 // ------------------------------------------------------------------
 void PersonnelPage::exporterPdf()
 {
+    if (!droit(Personnel::ExporterPdf)) {
+        QMessageBox::warning(this, "Accès refusé", "Votre rôle ne permet pas d'exporter la liste en PDF.");
+        return;
+    }
     const int colonnes = m_model->columnCount();
     const int lignes = m_model->rowCount();
     if (lignes == 0) {
@@ -2486,3 +2999,539 @@ void PersonnelPage::exporterPdf()
         QDesktopServices::openUrl(QUrl::fromLocalFile(chemin));
 }
 
+// ------------------------------------------------------------------
+//  Métier avancé : gestion des accès par rôle
+// ------------------------------------------------------------------
+bool PersonnelPage::droit(int numero) const
+{
+    return Personnel::autorise(m_utilisateur.role(), numero);
+}
+
+// Active ou désactive les boutons selon le rôle de l'utilisateur connecté
+void PersonnelPage::appliquerDroits()
+{
+    bool gerer = droit(Personnel::GererPersonnel);
+    m_btnAjouter->setEnabled(gerer);
+    m_btnModifier->setEnabled(gerer);
+    m_btnSupprimer->setEnabled(gerer);
+    m_formulaire->setEnabled(gerer);
+    m_btnExport->setEnabled(droit(Personnel::ExporterPdf));
+    m_role->setEnabled(droit(Personnel::AttribuerRoles));
+
+    const QString role = m_utilisateur.role();
+    if (role.isEmpty())
+        m_labelDroits->setText("CRUD, recherche, tri, export et statistiques");
+    else if (gerer)
+        m_labelDroits->setText("Rôle : " + role + " — vous pouvez gérer le personnel");
+    else
+        m_labelDroits->setText("Rôle : " + role + " — consultation uniquement");
+}
+
+// Fenêtre qui montre, pour chaque rôle, ce qui est autorisé (✔) ou non (✘)
+void PersonnelPage::afficherDroits()
+{
+    QDialog dlg(this);
+    dlg.setWindowTitle("Droits d'accès par rôle");
+    dlg.setMinimumWidth(900);
+
+    QVBoxLayout *lay = new QVBoxLayout(&dlg);
+    QLabel *titre = new QLabel("Votre rôle : " + m_utilisateur.role());
+    titre->setProperty("class", "textPrimaryBold");
+    lay->addWidget(titre);
+
+    const QStringList roles = Personnel::roles();
+    QTableWidget *tableau = new QTableWidget(Personnel::NbDroits, roles.size());
+    QStringList titres = roles;
+    for (int i = 0; i < titres.size(); i++)
+        if (titres[i].length() > 14)                // les titres trop longs passent sur 2 lignes
+            titres[i].replace(" ", "\n");
+    tableau->setHorizontalHeaderLabels(titres);
+    tableau->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tableau->setSelectionMode(QAbstractItemView::NoSelection);
+    tableau->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    tableau->horizontalHeader()->setFixedHeight(52);
+    tableau->verticalHeader()->setDefaultSectionSize(34);
+    tableau->verticalHeader()->setMinimumWidth(330);
+    tableau->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    QStringList lignes;
+    for (int d = 0; d < Personnel::NbDroits; d++)
+        lignes << Personnel::libelleDroit(d);
+    tableau->setVerticalHeaderLabels(lignes);
+
+    for (int d = 0; d < Personnel::NbDroits; d++) {
+        for (int r = 0; r < roles.size(); r++) {
+            bool ok = Personnel::autorise(roles[r], d);
+            QTableWidgetItem *item = new QTableWidgetItem(ok ? "✔" : "✘");
+            item->setTextAlignment(Qt::AlignCenter);
+            item->setForeground(QColor(ok ? "#2E7D32" : "#B91C1C"));
+            tableau->setItem(d, r, item);
+        }
+    }
+    tableau->setMinimumHeight(34 * Personnel::NbDroits + 52 + 12);
+    lay->addWidget(tableau);
+
+    QPushButton *btnFermer = new QPushButton("Fermer");
+    btnFermer->setProperty("class", "btnPrimary");
+    connect(btnFermer, &QPushButton::clicked, &dlg, &QDialog::accept);
+    lay->addWidget(btnFermer);
+    dlg.exec();
+}
+
+// =====================================================================
+//  6. POINTAGEPAGE (vue du registre de présence, index 3)
+//
+//  Chaine complete, a expliquer au tuteur :
+//
+//     Clavier 4x4  ->  Arduino Uno  --USB-->  PC  ->  Qt (QSerialPort)
+//        ->  Pointage::enregistrerPointage(...)  ->  UPDATE PERSONNEL
+//            (DERNIER_POINTAGE / DERNIER_SENS : pas de table separee)
+//
+//  1) L'agent tape son code badge (1 a 6 chiffres) puis '#' sur le clavier.
+//  2) Le croquis Arduino_Pointage.ino envoie UNE ligne texte "ID:015\n"
+//     sur le port serie (9600 bauds, 8 bits, sans parite, 1 stop).
+//  3) Qt recoit les octets par morceaux (signal QSerialPort::readyRead),
+//     les accumule dans m_serialBuffer, puis Pointage::decouperTrames()
+//     extrait chaque ligne complete terminee par '\n'.
+//  4) traiterTrameSerie() valide "ID:" + 1..6 chiffres, verifie le schema
+//     Oracle, puis Pointage::enregistrerPointage() :
+//        - retrouve l'agent par son code_badge,
+//        - lit son dernier pointage du jour (dernier_pointage / dernier_sens),
+//        - alterne automatiquement ENTREE / SORTIE,
+//        - met a jour la ligne PERSONNEL : dernier_pointage = SYSDATE,
+//          dernier_sens = ENTREE ou SORTIE.
+//  5) L'interface affiche le resultat et rafraichit la liste des derniers
+//     pointages (une ligne par agent).
+//
+//  Le bouton "Simuler un scan" injecte la meme trame "ID:..." dans
+//  traiterTrameSerie() : seule la partie serie est court-circuitee,
+//  tout le traitement metier reste identique (utile sans materiel).
+// =====================================================================
+PointagePage::PointagePage(QWidget *parent)
+    : QWidget(parent), m_serial(new QSerialPort(this)), m_modelPointage(nullptr)
+{
+    setObjectName("pagePointage");
+    construireInterface();
+    rafraichirPortsSerie();
+    rafraichirHistoriquePointage();
+}
+
+PointagePage::~PointagePage()
+{
+    if (m_serial && m_serial->isOpen())
+        m_serial->close();
+    delete m_modelPointage;
+}
+
+// ------------------------------------------------------------------
+//  Messages : relayés vers la barre d'état de la fenêtre principale
+// ------------------------------------------------------------------
+void PointagePage::showMessage(const QString &texte, int duree)
+{
+    if (QMainWindow *fenetre = qobject_cast<QMainWindow *>(window()))
+        fenetre->statusBar()->showMessage(texte, duree);
+}
+
+void PointagePage::clearMessage()
+{
+    if (QMainWindow *fenetre = qobject_cast<QMainWindow *>(window()))
+        fenetre->statusBar()->clearMessage();
+}
+
+void PointagePage::construireInterface()
+{
+    QVBoxLayout *vPage = new QVBoxLayout(this);
+    vPage->setSpacing(14);
+    vPage->setContentsMargins(30, 26, 30, 20);
+
+    QLabel *titre = new QLabel("Registre de présence");
+    titre->setProperty("class", "pageTitle");
+    titre->setMinimumHeight(36);
+    vPage->addWidget(titre);
+
+    QLabel *sousTitre = new QLabel("Saisie de l'ID sur clavier matriciel 4×4 (entrée uniquement · 9600 bauds · alternance ENTRÉE / SORTIE)");
+    sousTitre->setProperty("class", "pageSubtitle");
+    vPage->addWidget(sousTitre);
+
+    QFrame *separateur = new QFrame();
+    separateur->setFrameShape(QFrame::HLine);
+    separateur->setFrameShadow(QFrame::Plain);
+    separateur->setProperty("class", "separator");
+    vPage->addWidget(separateur);
+
+    // ----- Carte 1 : liaison serie USB avec l'Arduino (QSerialPort) -----
+    QFrame *carteSerial = new QFrame();
+    carteSerial->setProperty("class", "card");
+    carteSerial->setFrameShape(QFrame::StyledPanel);
+    QHBoxLayout *laySerial = new QHBoxLayout(carteSerial);
+    laySerial->setContentsMargins(18, 12, 18, 12);
+    laySerial->setSpacing(12);
+
+    m_comboPorts = new QComboBox();
+    m_comboPorts->setMinimumWidth(250);
+    m_btnRefreshPorts = new QPushButton("Actualiser ports");
+    m_btnRefreshPorts->setProperty("class", "btnSecondary");
+    m_btnRefreshPorts->setCursor(Qt::PointingHandCursor);
+
+    m_btnConnecterArduino = new QPushButton("Connecter Arduino (USB)");
+    m_btnConnecterArduino->setProperty("class", "btnPrimary");
+    m_btnConnecterArduino->setCursor(Qt::PointingHandCursor);
+
+    m_labelEtatArduino = new QLabel("Statut : Déconnecté");
+    m_labelEtatArduino->setProperty("class", "textDangerBold");
+
+    laySerial->addWidget(new QLabel("Port série :"));
+    laySerial->addWidget(m_comboPorts);
+    laySerial->addWidget(m_btnRefreshPorts);
+    laySerial->addWidget(m_btnConnecterArduino);
+    laySerial->addSpacing(12);
+    laySerial->addWidget(m_labelEtatArduino);
+    laySerial->addStretch();
+    vPage->addWidget(carteSerial);
+
+    // ----- Carte 2 : dernier badge scanne (grand affichage + details) -----
+    QFrame *carteResultat = new QFrame();
+    carteResultat->setProperty("class", "card");
+    carteResultat->setFrameShape(QFrame::StyledPanel);
+    QVBoxLayout *layResultat = new QVBoxLayout(carteResultat);
+    layResultat->setContentsMargins(20, 16, 20, 16);
+    layResultat->setSpacing(6);
+
+    QLabel *titreResultat = new QLabel("Dernier pointage");
+    titreResultat->setProperty("class", "cardTitle");
+    layResultat->addWidget(titreResultat);
+
+    m_labelResultatScan = new QLabel("En attente d'une saisie sur le clavier 4×4 (ID + #)...");
+    m_labelResultatScan->setStyleSheet("font-size: 24px; font-weight: bold; color: #1F4E79;");
+    m_labelResultatScan->setWordWrap(true);
+    layResultat->addWidget(m_labelResultatScan);
+
+    m_labelDetailsScan = new QLabel("Aucune trame reçue pour le moment.");
+    m_labelDetailsScan->setProperty("class", "cardSubtitle");
+    m_labelDetailsScan->setWordWrap(true);
+    layResultat->addWidget(m_labelDetailsScan);
+
+    // Simulateur de scan : injecte "ID:<saisie>" comme si la trame venait
+    // du port serie (utile si le materiel physique n'est pas branche).
+    QHBoxLayout *layTest = new QHBoxLayout();
+    layTest->setSpacing(8);
+    m_inputTestId = new QLineEdit();
+    m_inputTestId->setPlaceholderText("ID badge (ex: 001)");
+    m_inputTestId->setMaxLength(6);
+    m_inputTestId->setMaximumWidth(180);
+    QPushButton *btnSimuler = new QPushButton("Simuler un scan (sans Arduino)");
+    btnSimuler->setProperty("class", "btnSecondary");
+    btnSimuler->setCursor(Qt::PointingHandCursor);
+    layTest->addWidget(new QLabel("Simulation manuelle :"));
+    layTest->addWidget(m_inputTestId);
+    layTest->addWidget(btnSimuler);
+    layTest->addStretch();
+    layResultat->addSpacing(4);
+    layResultat->addLayout(layTest);
+
+    vPage->addWidget(carteResultat);
+
+    // ----- Carte 3 : derniers pointages par agent (lecture Oracle) -----
+    QFrame *carteHistorique = new QFrame();
+    carteHistorique->setProperty("class", "card");
+    carteHistorique->setFrameShape(QFrame::StyledPanel);
+    QVBoxLayout *layHist = new QVBoxLayout(carteHistorique);
+    layHist->setContentsMargins(18, 14, 18, 14);
+    layHist->setSpacing(10);
+
+    QHBoxLayout *layEnteteHist = new QHBoxLayout();
+    QLabel *titreHist = new QLabel("Derniers pointages par agent");
+    titreHist->setProperty("class", "cardTitle");
+    m_chkAujourdhui = new QCheckBox("Aujourd'hui uniquement");
+    QPushButton *btnRefreshHist = new QPushButton("Actualiser");
+    btnRefreshHist->setProperty("class", "btnSecondary");
+    btnRefreshHist->setCursor(Qt::PointingHandCursor);
+
+    layEnteteHist->addWidget(titreHist);
+    layEnteteHist->addStretch();
+    layEnteteHist->addWidget(m_chkAujourdhui);
+    layEnteteHist->addWidget(btnRefreshHist);
+    layHist->addLayout(layEnteteHist);
+
+    m_tablePointage = new QTableView();
+    m_tablePointage->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_tablePointage->setAlternatingRowColors(true);
+    m_tablePointage->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_tablePointage->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_tablePointage->setShowGrid(false);
+    m_tablePointage->verticalHeader()->setVisible(false);
+    m_tablePointage->verticalHeader()->setDefaultSectionSize(30);
+    m_tablePointage->horizontalHeader()->setHighlightSections(false);
+    m_tablePointage->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    layHist->addWidget(m_tablePointage, 1);
+
+    vPage->addWidget(carteHistorique, 1);
+
+    // Connexions de la page Pointage
+    connect(m_btnRefreshPorts, &QPushButton::clicked, this, &PointagePage::rafraichirPortsSerie);
+    connect(m_btnConnecterArduino, &QPushButton::clicked, this, &PointagePage::basculerConnexionArduino);
+    connect(btnRefreshHist, &QPushButton::clicked, this, &PointagePage::rafraichirHistoriquePointage);
+    connect(m_chkAujourdhui, &QCheckBox::toggled, this, &PointagePage::rafraichirHistoriquePointage);
+    connect(btnSimuler, &QPushButton::clicked, this, &PointagePage::simulerScanManuel);
+    connect(m_inputTestId, &QLineEdit::returnPressed, this, &PointagePage::simulerScanManuel);
+
+    // Liaison serie : readyRead = des octets viennent d'arriver sur le port COM ;
+    // errorOccurred = probleme materiel (cable debranche, port perdu...).
+    connect(m_serial, &QSerialPort::readyRead, this, &PointagePage::lireDonneesSerie);
+    connect(m_serial, &QSerialPort::errorOccurred, this, &PointagePage::gererErreurSerie);
+}
+
+void PointagePage::rafraichir()
+{
+    if (!m_serial->isOpen())
+        rafraichirPortsSerie();
+    rafraichirHistoriquePointage();
+}
+
+// Si le badge est modifie hors de l'application (SQL Developer) ou via un
+// pointage, l'historique est relu des que la page reprend le focus.
+void PointagePage::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() != QEvent::ActivationChange || !window() || !window()->isActiveWindow() || !isVisible())
+        return;
+    rafraichirHistoriquePointage();
+}
+
+void PointagePage::rafraichirPortsSerie()
+{
+    const QString selectionActuelle = m_comboPorts->currentData().toString();
+    m_comboPorts->clear();
+
+    const QList<QSerialPortInfo> ports = QSerialPortInfo::availablePorts();
+    if (ports.isEmpty()) {
+        m_comboPorts->addItem("Aucun port série détecté", QString());
+        m_btnConnecterArduino->setEnabled(false);
+        return;
+    }
+
+    // Preselection automatique de la carte : on garde le port deja choisi,
+    // sinon on prefere une description Arduino, puis une puce USB-serie
+    // de clone (CH340 / USB-SERIAL).
+    int indexArduino = -1;
+    for (int i = 0; i < ports.size(); ++i) {
+        const QSerialPortInfo &info = ports[i];
+        QString libelle = info.portName();
+        if (!info.description().isEmpty())
+            libelle += " — " + info.description();
+        m_comboPorts->addItem(libelle, info.portName());
+
+        if (info.portName() == selectionActuelle)
+            indexArduino = i;
+        else if (indexArduino < 0 &&
+                 (info.description().contains("Arduino", Qt::CaseInsensitive) ||
+                  info.manufacturer().contains("Arduino", Qt::CaseInsensitive) ||
+                  info.description().contains("CH340", Qt::CaseInsensitive) ||
+                  info.description().contains("USB-SERIAL", Qt::CaseInsensitive))) {
+            indexArduino = i;
+        }
+    }
+    if (indexArduino >= 0)
+        m_comboPorts->setCurrentIndex(indexArduino);
+
+    m_btnConnecterArduino->setEnabled(true);
+}
+
+// Etat visuel de la liaison serie, centralise (connexion, deconnexion et erreur).
+void PointagePage::mettreAJourEtatArduino(bool connecte, const QString &portName, const QString &erreur)
+{
+    m_comboPorts->setEnabled(!connecte);       // port verrouille pendant la connexion
+    m_btnRefreshPorts->setEnabled(!connecte);
+
+    m_btnConnecterArduino->setText(connecte ? "Déconnecter" : "Connecter Arduino (USB)");
+    m_btnConnecterArduino->setProperty("class", connecte ? "btnDanger" : "btnPrimary");
+    m_btnConnecterArduino->style()->unpolish(m_btnConnecterArduino);
+    m_btnConnecterArduino->style()->polish(m_btnConnecterArduino);
+
+    if (connecte) {
+        m_labelEtatArduino->setText(QString("Statut : Connecté sur %1 (9600 bauds)").arg(portName));
+        m_labelEtatArduino->setStyleSheet("color: #2E7D32; font-weight: bold;");
+    } else if (!erreur.isEmpty()) {
+        m_labelEtatArduino->setText("Statut : Erreur (" + erreur + ")");
+        m_labelEtatArduino->setStyleSheet("color: #C00000; font-weight: bold;");
+    } else {
+        m_labelEtatArduino->setText("Statut : Déconnecté");
+        m_labelEtatArduino->setStyleSheet("color: #C00000; font-weight: bold;");
+    }
+}
+
+void PointagePage::basculerConnexionArduino()
+{
+    if (m_serial->isOpen()) {
+        m_serial->close();
+        m_serialBuffer.clear();
+        mettreAJourEtatArduino(false);
+        showMessage("Arduino déconnecté.", 4000);
+        return;
+    }
+
+    const QString portName = m_comboPorts->currentData().toString();
+    if (portName.isEmpty()) {
+        QMessageBox::information(this, "Connexion Arduino (USB)", "Aucun port série valide sélectionné.");
+        return;
+    }
+
+    m_serialBuffer.clear();
+
+    // Parametres serie IDENTIQUES a Serial.begin(9600) dans le .ino :
+    // 9600 bauds, 8 bits de donnees, pas de parite, 1 bit stop, pas de flux.
+    // En cas de desaccord, Qt afficherait des caracteres illisibles.
+    m_serial->setPortName(portName);
+    m_serial->setBaudRate(QSerialPort::Baud9600);
+    m_serial->setDataBits(QSerialPort::Data8);
+    m_serial->setParity(QSerialPort::NoParity);
+    m_serial->setStopBits(QSerialPort::OneStop);
+    m_serial->setFlowControl(QSerialPort::NoFlowControl);
+
+    // Lecture seule : Qt ne fait que RECEVOIR les trames de l'Arduino.
+    if (!m_serial->open(QIODevice::ReadOnly)) {
+        QMessageBox::critical(this, "Connexion Arduino (USB)",
+                              QString("Impossible d'ouvrir le port %1 :\n%2")
+                                  .arg(portName, m_serial->errorString()));
+        return;
+    }
+
+    mettreAJourEtatArduino(true, portName);
+    showMessage(QString("Arduino connecté sur %1 (9600 bauds).").arg(portName), 5000);
+}
+
+void PointagePage::lireDonneesSerie()
+{
+    // Les octets arrivent par paquets : le port serie ne respecte pas les
+    // lignes. On complete le tampon puis on decoupe sur '\n'. Une meme
+    // saisie "ID:015\n" peut donc arriver en 2 ou 3 morceaux.
+    m_serialBuffer.append(m_serial->readAll());
+    const QStringList trames = Pointage::decouperTrames(m_serialBuffer);
+    for (const QString &ligne : trames)
+        traiterTrameSerie(ligne);
+}
+
+void PointagePage::gererErreurSerie()
+{
+    // Appelee par le signal QSerialPort::errorOccurred :
+    // cable debranche, carte perdue, port pris par une autre application...
+    if (!m_serial->isOpen())
+        return;
+    if (m_serial->error() == QSerialPort::NoError)
+        return;
+
+    const QString err = m_serial->errorString();
+    m_serial->close();
+    m_serialBuffer.clear();
+    mettreAJourEtatArduino(false, QString(), err);
+    showMessage("Liaison série interrompue : " + err, 6000);
+}
+
+void PointagePage::simulerScanManuel()
+{
+    const QString saisie = m_inputTestId->text().trimmed();
+    traiterTrameSerie("ID:" + saisie);
+    m_inputTestId->clear();
+}
+
+void PointagePage::traiterTrameSerie(const QString &ligne)
+{
+    // Point d'entree UNIQUE des scans : trames reelles (lireDonneesSerie)
+    // et simulation (simulerScanManuel) passent toutes par ici.
+    // On ignore toute ligne qui ne commence pas par "ID:".
+    if (!Pointage::estTrameId(ligne))
+        return;
+
+    QString codeBadge;
+    if (!Pointage::extraireCodeBadge(ligne, codeBadge)) {
+        PointageResultat invalide;
+        invalide.statut = PointageResultat::TrameInvalide;
+        invalide.messageErreur = QString("Trame ignorée (ID invalide) : %1").arg(ligne);
+        afficherResultatPointage(invalide);
+        return;
+    }
+
+    QString detailsSchema;
+    if (!Pointage::schemaPret(&detailsSchema)) {
+        PointageResultat errSchema;
+        errSchema.statut = PointageResultat::ErreurBase;
+        errSchema.messageErreur = detailsSchema;
+        afficherResultatPointage(errSchema);
+        return;
+    }
+
+    PointageResultat resultat;
+    Pointage::enregistrerPointage(codeBadge, resultat);
+    afficherResultatPointage(resultat);
+
+    if (resultat.statut == PointageResultat::Succes)
+        rafraichirHistoriquePointage();
+}
+
+void PointagePage::afficherResultatPointage(const PointageResultat &resultat)
+{
+    if (resultat.statut == PointageResultat::Succes) {
+        const QString libSens = Pointage::libelleSens(resultat.sens);
+        const QString heure = resultat.dateHeure.toString("HH:mm");
+        const QString texte = QString("%1 — %2 — %3").arg(resultat.nomComplet, libSens, heure);
+
+        m_labelResultatScan->setText(texte);
+        if (resultat.sens == "ENTREE")
+            m_labelResultatScan->setStyleSheet("font-size: 28px; font-weight: bold; color: #2E7D32;");
+        else
+            m_labelResultatScan->setStyleSheet("font-size: 28px; font-weight: bold; color: #1F4E79;");
+
+        m_labelDetailsScan->setText(
+            QString("Badge : %1  |  Grade : %2  |  Poste : %3  |  Horodatage : %4")
+                .arg(resultat.codeBadge,
+                     resultat.grade.isEmpty() ? "-" : resultat.grade,
+                     resultat.poste.isEmpty() ? "-" : resultat.poste,
+                     resultat.dateHeure.toString("dd/MM/yyyy HH:mm:ss")));
+
+        showMessage("Pointage enregistré : " + texte, 6000);
+        return;
+    }
+
+    if (resultat.statut == PointageResultat::IdInconnu) {
+        m_labelResultatScan->setText(QString("ID inconnu (%1)").arg(resultat.codeBadge));
+        m_labelResultatScan->setStyleSheet("font-size: 28px; font-weight: bold; color: #C00000;");
+        m_labelDetailsScan->setText("Aucun agent ne correspond à ce code badge. Aucune modification en base.");
+        showMessage(QString("ID inconnu (%1) — aucun pointage enregistré.").arg(resultat.codeBadge), 6000);
+        return;
+    }
+
+    m_labelResultatScan->setText("Erreur de pointage");
+    m_labelResultatScan->setStyleSheet("font-size: 24px; font-weight: bold; color: #C00000;");
+    m_labelDetailsScan->setText(resultat.messageErreur);
+    showMessage("Pointage : " + resultat.messageErreur, 6000);
+}
+
+void PointagePage::rafraichirHistoriquePointage()
+{
+    if (!m_tablePointage)
+        return;
+
+    QString detailsSchema;
+    if (!Pointage::schemaPret(&detailsSchema)) {
+        m_labelDetailsScan->setText(detailsSchema);
+        return;
+    }
+    // La page est construite avant la connexion Oracle : le message d'erreur
+    // affiche a ce moment-la ne doit pas rester quand le schema est pret.
+    if (m_labelDetailsScan->text() == QStringLiteral("Connexion à la base Oracle fermée."))
+        m_labelDetailsScan->setText("Aucune trame reçue pour le moment.");
+
+    QSqlQueryModel *nouveau = Pointage::afficherHistorique(m_chkAujourdhui->isChecked());
+    while (nouveau->canFetchMore())
+        nouveau->fetchMore();
+
+    m_tablePointage->setModel(nouveau);
+    delete m_modelPointage;
+    m_modelPointage = nouveau;
+
+    if (m_modelPointage->columnCount() > 0) {
+        QHeaderView *entete = m_tablePointage->horizontalHeader();
+        entete->setSectionResizeMode(QHeaderView::Stretch);
+        entete->setSectionResizeMode(0, QHeaderView::Fixed);
+        entete->resizeSection(0, 70);
+    }
+}
