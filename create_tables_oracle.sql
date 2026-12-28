@@ -1,104 +1,174 @@
--- ============================================================
--- Script de creation des tables pour SmartFire Station
--- Utilisateur Oracle : abdelmajid
--- A executer dans SQL Developer ou SQL*Plus
--- ============================================================
+-- =====================================================================
+--  SMART FIRE STATION MANAGEMENT  -  Modele physique (Oracle 11g XE)
+--  Team 2A  -  Projet C++ 2A26  -  2025/2026
+--  Executer avec F5 (Run Script) dans SQL Developer,
+--  connecte avec VOTRE utilisateur (pas system).
+-- =====================================================================
 
--- 1. Supprimer les tables si elles existent deja
-BEGIN EXECUTE IMMEDIATE 'DROP TABLE MISSION_VEHICULE CASCADE CONSTRAINTS'; EXCEPTION WHEN OTHERS THEN NULL; END;
-/
-BEGIN EXECUTE IMMEDIATE 'DROP TABLE MISSION_PERSONNEL CASCADE CONSTRAINTS'; EXCEPTION WHEN OTHERS THEN NULL; END;
-/
-BEGIN EXECUTE IMMEDIATE 'DROP TABLE VEHICULE CASCADE CONSTRAINTS'; EXCEPTION WHEN OTHERS THEN NULL; END;
-/
-BEGIN EXECUTE IMMEDIATE 'DROP TABLE PERSONNEL CASCADE CONSTRAINTS'; EXCEPTION WHEN OTHERS THEN NULL; END;
-/
-BEGIN EXECUTE IMMEDIATE 'DROP TABLE MISSION CASCADE CONSTRAINTS'; EXCEPTION WHEN OTHERS THEN NULL; END;
-/
-BEGIN EXECUTE IMMEDIATE 'DROP SEQUENCE SEQ_MISSION'; EXCEPTION WHEN OTHERS THEN NULL; END;
-/
-BEGIN EXECUTE IMMEDIATE 'DROP TRIGGER TRG_MISSION_ID'; EXCEPTION WHEN OTHERS THEN NULL; END;
-/
+-- ---------------------------------------------------------------------
+-- (Optionnel) Nettoyage : a utiliser seulement pour tout recreer
+-- ---------------------------------------------------------------------
+-- DROP TABLE mission_vehicule CASCADE CONSTRAINTS;
+-- DROP TABLE mission_personnel CASCADE CONSTRAINTS;
+-- DROP TABLE mission CASCADE CONSTRAINTS;
+-- DROP TABLE vehicule CASCADE CONSTRAINTS;
+-- DROP TABLE personnel CASCADE CONSTRAINTS;
+-- DROP SEQUENCE seq_personnel;
+-- DROP SEQUENCE seq_vehicule;
+-- DROP SEQUENCE seq_mission;
 
--- 2. Table MISSION (nom SANS S, pour correspondre au code Qt)
-CREATE TABLE MISSION (
-    ID_MISSION   NUMBER PRIMARY KEY,
-    INTITULE     VARCHAR2(200) NOT NULL,
-    TYPE_INTERVENTION VARCHAR2(100),
-    LIEU         VARCHAR2(200),
-    DATE_MISSION DATE,
-    PRIORITE     VARCHAR2(50) DEFAULT 'Moyenne',
-    ETAT         VARCHAR2(50) DEFAULT 'Planifiee',
-    DESCRIPTION  VARCHAR2(500)
+-- ---------------------------------------------------------------------
+-- 1. Sequences (Oracle 11g n'a pas d'auto-increment : on utilise
+--    une sequence + un trigger pour generer les ID)
+-- ---------------------------------------------------------------------
+CREATE SEQUENCE seq_personnel   START WITH 1 INCREMENT BY 1 NOCACHE;
+CREATE SEQUENCE seq_vehicule    START WITH 1 INCREMENT BY 1 NOCACHE;
+CREATE SEQUENCE seq_mission     START WITH 1 INCREMENT BY 1 NOCACHE;
+
+-- ---------------------------------------------------------------------
+-- 2. Tables
+-- ---------------------------------------------------------------------
+
+-- Module 1 : Gestion du personnel
+-- mot_de_passe et reponse_secrete contiennent des empreintes SHA-256 (jamais le texte en clair).
+CREATE TABLE personnel (
+    id_personnel     NUMBER         PRIMARY KEY,
+    nom              VARCHAR2(50)   NOT NULL,
+    prenom           VARCHAR2(50)   NOT NULL,
+    grade            VARCHAR2(30),
+    poste            VARCHAR2(50),
+    telephone        VARCHAR2(15),
+    email            VARCHAR2(100)  NOT NULL,
+    mot_de_passe     VARCHAR2(255)  NOT NULL,
+    question_secrete VARCHAR2(200)  NOT NULL,
+    reponse_secrete  VARCHAR2(255)  NOT NULL,
+    disponibilite    VARCHAR2(20)   DEFAULT 'Disponible' NOT NULL,
+    -- Contraintes d'integrite (memes regles que le controle de saisie en C++)
+    CONSTRAINT ck_personnel_tel
+        CHECK (telephone IS NULL OR REGEXP_LIKE(REPLACE(REPLACE(telephone, ' ', ''), '-', ''), '^[0-9]{8}$')),
+    CONSTRAINT ck_personnel_email
+        CHECK (email LIKE '%@%' AND email LIKE '%.%'),
+    CONSTRAINT ck_personnel_dispo
+        CHECK (disponibilite IN ('Disponible', 'En mission') OR disponibilite LIKE 'En cong%')
 );
 
--- 3. Sequence pour l'auto-increment
-CREATE SEQUENCE SEQ_MISSION
-    START WITH 1
-    INCREMENT BY 1
-    NOCACHE
-    NOCYCLE;
+-- L'email sert d'identifiant de connexion : unique, sans tenir compte des majuscules
+CREATE UNIQUE INDEX uq_personnel_email ON personnel (LOWER(email));
 
--- 4. Trigger : auto-genere l'ID si non fourni ou = 0
-CREATE OR REPLACE TRIGGER TRG_MISSION_ID
-BEFORE INSERT ON MISSION
+-- Module 2 : Gestion des vehicules
+CREATE TABLE vehicule (
+    id_vehicule      NUMBER         PRIMARY KEY,
+    immatriculation  VARCHAR2(20)   NOT NULL UNIQUE,
+    type_vehicule    VARCHAR2(30)   NOT NULL,
+    modele           VARCHAR2(50),
+    etat             VARCHAR2(20)   DEFAULT 'Operationnel' NOT NULL,
+    disponibilite    VARCHAR2(20)   DEFAULT 'Disponible' NOT NULL,
+    date_maintenance DATE
+);
+
+-- Module 3 : Gestion des missions
+CREATE TABLE mission (
+    id_mission        NUMBER         PRIMARY KEY,
+    intitule          VARCHAR2(100)  NOT NULL,
+    type_intervention VARCHAR2(50)   NOT NULL,
+    lieu              VARCHAR2(100),
+    date_mission      DATE,
+    priorite          VARCHAR2(20)   DEFAULT 'Moyenne' NOT NULL,
+    etat              VARCHAR2(20)   DEFAULT 'Planifiee' NOT NULL,
+    description       VARCHAR2(500)
+);
+
+-- Table d'association : "ressources affectees" (personnel) - N,N
+CREATE TABLE mission_personnel (
+    id_mission   NUMBER NOT NULL,
+    id_personnel NUMBER NOT NULL,
+    CONSTRAINT pk_mission_personnel PRIMARY KEY (id_mission, id_personnel),
+    CONSTRAINT fk_mp_mission   FOREIGN KEY (id_mission)
+        REFERENCES mission(id_mission)     ON DELETE CASCADE,
+    CONSTRAINT fk_mp_personnel FOREIGN KEY (id_personnel)
+        REFERENCES personnel(id_personnel) ON DELETE CASCADE
+);
+
+-- Table d'association : "ressources affectees" (vehicules) - N,N
+CREATE TABLE mission_vehicule (
+    id_mission  NUMBER NOT NULL,
+    id_vehicule NUMBER NOT NULL,
+    CONSTRAINT pk_mission_vehicule PRIMARY KEY (id_mission, id_vehicule),
+    CONSTRAINT fk_mv_mission  FOREIGN KEY (id_mission)
+        REFERENCES mission(id_mission)   ON DELETE CASCADE,
+    CONSTRAINT fk_mv_vehicule FOREIGN KEY (id_vehicule)
+        REFERENCES vehicule(id_vehicule) ON DELETE CASCADE
+);
+
+-- ---------------------------------------------------------------------
+-- 3. Triggers : remplissent l'ID automatiquement si on ne le donne pas
+--    (ainsi, dans Qt : INSERT INTO personnel(nom, prenom, ...) VALUES(...))
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE TRIGGER trg_personnel_bi
+BEFORE INSERT ON personnel
 FOR EACH ROW
+WHEN (NEW.id_personnel IS NULL)
 BEGIN
-    IF :NEW.ID_MISSION IS NULL OR :NEW.ID_MISSION = 0 THEN
-        SELECT SEQ_MISSION.NEXTVAL INTO :NEW.ID_MISSION FROM DUAL;
-    END IF;
+    SELECT seq_personnel.NEXTVAL INTO :NEW.id_personnel FROM dual;
 END;
 /
 
--- 5. Table PERSONNEL
-CREATE TABLE PERSONNEL (
-    ID_PERSONNEL  NUMBER PRIMARY KEY,
-    NOM           VARCHAR2(100),
-    PRENOM        VARCHAR2(100),
-    GRADE         VARCHAR2(50),
-    POSTE         VARCHAR2(100),
-    DISPONIBILITE VARCHAR2(50) DEFAULT 'Disponible'
-);
+CREATE OR REPLACE TRIGGER trg_vehicule_bi
+BEFORE INSERT ON vehicule
+FOR EACH ROW
+WHEN (NEW.id_vehicule IS NULL)
+BEGIN
+    SELECT seq_vehicule.NEXTVAL INTO :NEW.id_vehicule FROM dual;
+END;
+/
 
--- 6. Table VEHICULE
-CREATE TABLE VEHICULE (
-    ID_VEHICULE    NUMBER PRIMARY KEY,
-    IMMATRICULATION VARCHAR2(20),
-    TYPE_VEHICULE  VARCHAR2(100),
-    MODELE         VARCHAR2(100),
-    DISPONIBILITE  VARCHAR2(50) DEFAULT 'Disponible',
-    ETAT           VARCHAR2(50) DEFAULT 'Operationnel'
-);
+CREATE OR REPLACE TRIGGER trg_mission_bi
+BEFORE INSERT ON mission
+FOR EACH ROW
+WHEN (NEW.id_mission IS NULL)
+BEGIN
+    SELECT seq_mission.NEXTVAL INTO :NEW.id_mission FROM dual;
+END;
+/
 
--- 7. Table d'association MISSION <-> PERSONNEL
-CREATE TABLE MISSION_PERSONNEL (
-    ID_MISSION   NUMBER REFERENCES MISSION(ID_MISSION) ON DELETE CASCADE,
-    ID_PERSONNEL NUMBER REFERENCES PERSONNEL(ID_PERSONNEL) ON DELETE CASCADE,
-    PRIMARY KEY (ID_MISSION, ID_PERSONNEL)
-);
+-- ---------------------------------------------------------------------
+-- 4. Donnees de test (pour verifier que tout fonctionne)
+--    Comptes de test : mot de passe = Admin123 ; reponse secrete = tunis
+-- ---------------------------------------------------------------------
+INSERT INTO personnel (nom, prenom, grade, poste, telephone, email, mot_de_passe, question_secrete, reponse_secrete, disponibilite)
+VALUES ('Ben Ali', 'Ahmed', 'Sergent', 'Intervention', '20123456', 'ahmed@station.tn',
+        '3b612c75a7b5048a435fb6ec81e52ff92d6d795a8b5a9c17070f6a63c97a53b2', 'Quelle est votre ville de naissance ?', '8a61db0590ce9ed7ae779dc39aaff2aece6bb0eb490e159ff44f4c7aa8e50b0c', 'Disponible');
+INSERT INTO personnel (nom, prenom, grade, poste, telephone, email, mot_de_passe, question_secrete, reponse_secrete, disponibilite)
+VALUES ('Trabelsi', 'Sami', 'Lieutenant', 'Chef de garde', '22123456', 'sami@station.tn',
+        '3b612c75a7b5048a435fb6ec81e52ff92d6d795a8b5a9c17070f6a63c97a53b2', 'Quelle est votre ville de naissance ?', '8a61db0590ce9ed7ae779dc39aaff2aece6bb0eb490e159ff44f4c7aa8e50b0c', 'Disponible');
 
--- 8. Table d'association MISSION <-> VEHICULE
-CREATE TABLE MISSION_VEHICULE (
-    ID_MISSION  NUMBER REFERENCES MISSION(ID_MISSION) ON DELETE CASCADE,
-    ID_VEHICULE NUMBER REFERENCES VEHICULE(ID_VEHICULE) ON DELETE CASCADE,
-    PRIMARY KEY (ID_MISSION, ID_VEHICULE)
-);
+INSERT INTO vehicule (immatriculation, type_vehicule, modele, etat, disponibilite, date_maintenance)
+VALUES ('123 TUN 4567', 'Camion-citerne', 'Renault Midlum', 'Operationnel', 'Disponible',
+        TO_DATE('2026-12-01', 'YYYY-MM-DD'));
+INSERT INTO vehicule (immatriculation, type_vehicule, modele, etat, disponibilite, date_maintenance)
+VALUES ('456 TUN 8910', 'Ambulance', 'Mercedes Sprinter', 'Operationnel', 'Disponible',
+        TO_DATE('2026-10-20', 'YYYY-MM-DD'));
 
--- 9. Donnees de test
-INSERT INTO MISSION (ID_MISSION, INTITULE, TYPE_INTERVENTION, LIEU, DATE_MISSION, PRIORITE, ETAT, DESCRIPTION)
-VALUES (1, 'Incendie Entrepot Zone Nord', 'Incendie', 'Tunis - Zone Industrielle', SYSDATE, 'Haute', 'En cours', 'Incendie majeur dans un entrepot logistique');
+INSERT INTO mission (intitule, type_intervention, lieu, date_mission, priorite, etat, description)
+VALUES ('Incendie entrepot', 'Incendie', 'Ben Arous', TO_DATE('2026-10-14', 'YYYY-MM-DD'),
+        'Haute', 'Planifiee', 'Feu signale dans un entrepot industriel');
 
-INSERT INTO MISSION (ID_MISSION, INTITULE, TYPE_INTERVENTION, LIEU, DATE_MISSION, PRIORITE, ETAT, DESCRIPTION)
-VALUES (2, 'Accident Autoroute A1', 'Accident de la route', 'Autoroute A1 km 45', SYSDATE - 1, 'Haute', 'Terminee', 'Carambolage impliquant 3 vehicules');
-
-INSERT INTO MISSION (ID_MISSION, INTITULE, TYPE_INTERVENTION, LIEU, DATE_MISSION, PRIORITE, ETAT, DESCRIPTION)
-VALUES (3, 'Secours personne agee', 'Secours a personne', 'Ariana - Cite Ennasr', SYSDATE, 'Moyenne', 'Planifiee', 'Personne agee en difficulte respiratoire');
-
-INSERT INTO MISSION (ID_MISSION, INTITULE, TYPE_INTERVENTION, LIEU, DATE_MISSION, PRIORITE, ETAT, DESCRIPTION)
-VALUES (4, 'Inondation Quartier Sud', 'Inondation', 'La Marsa - Quartier Sud', SYSDATE - 2, 'Basse', 'Terminee', 'Pompage eaux apres fortes pluies');
+-- Affectation : mission 1 -> personnel 1 et 2, vehicule 1
+INSERT INTO mission_personnel (id_mission, id_personnel) VALUES (1, 1);
+INSERT INTO mission_personnel (id_mission, id_personnel) VALUES (1, 2);
+INSERT INTO mission_vehicule  (id_mission, id_vehicule)  VALUES (1, 1);
 
 COMMIT;
 
--- Verification
-SELECT 'Tables creees avec succes !' AS RESULTAT FROM DUAL;
-SELECT COUNT(*) AS NB_MISSIONS FROM MISSION;
+-- ---------------------------------------------------------------------
+-- 5. Verification
+-- ---------------------------------------------------------------------
+SELECT * FROM personnel;
+SELECT * FROM vehicule;
+SELECT * FROM mission;
+
+-- Exemple de jointure : qui est affecte a quelle mission ?
+SELECT m.intitule, p.nom, p.prenom
+FROM   mission m
+JOIN   mission_personnel mp ON mp.id_mission   = m.id_mission
+JOIN   personnel p          ON p.id_personnel  = mp.id_personnel;

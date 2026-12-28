@@ -18,7 +18,11 @@
 #include <QtCharts/QPieSlice>
 #include <QRegularExpression>
 #include <QIntValidator>
+#include <QApplication>
 
+// =====================================================================
+//  CONSTRUCTEUR / DESTRUCTEUR
+// =====================================================================
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
@@ -27,9 +31,8 @@ MainWindow::MainWindow(QWidget *parent)
     ui->setupUi(this);
     ui->dateEdit->setDate(QDate::currentDate());
 
-    // Creer le graphique dans le placeholder
-    mettreAJourGraphique();
-    rafraichirTableau();
+    // Demarrer sur le Dashboard
+    allerPageDashboard();
 }
 
 MainWindow::~MainWindow()
@@ -37,47 +40,256 @@ MainWindow::~MainWindow()
     delete ui;
 }
 
-// --- Navigation ---
-void MainWindow::on_btnDashboard_clicked()
+// =====================================================================
+//  NAVIGATION : helpers
+// =====================================================================
+void MainWindow::allerPageDashboard()
 {
-    QMessageBox::information(this, "Navigation", "Page Dashboard (a implementer).");
+    ui->stackedWidget->setCurrentWidget(ui->pageDashboard);
+    mettreAJourStyleBoutonActif("dashboard");
+    mettreAJourDashboard();
 }
 
-void MainWindow::on_btnMissions_clicked()
+void MainWindow::allerPageMissions()
 {
+    ui->stackedWidget->setCurrentWidget(ui->pageMissions);
+    mettreAJourStyleBoutonActif("missions");
     rafraichirTableau();
     mettreAJourGraphique();
 }
 
-// --- Controle de saisie : styles visuels ---
+void MainWindow::mettreAJourStyleBoutonActif(const QString &boutonActif)
+{
+    // Style bouton normal
+    QString styleNormal =
+        "QPushButton { background-color: transparent; color: #C0D8EC; font-size: 13px; "
+        "font-family: Arial; text-align: left; padding: 10px 15px; border: none; "
+        "border-left: 3px solid transparent; } "
+        "QPushButton:hover { background-color: #2A6090; color: #FFFFFF; "
+        "border-left: 3px solid #DC3C2D; }";
+
+    // Style bouton actif
+    QString styleActif =
+        "QPushButton { background-color: #DC3C2D; color: #FFFFFF; font-size: 13px; "
+        "font-family: Arial; text-align: left; padding: 10px 15px; border: none; "
+        "border-left: 3px solid #A0280F; font-weight: bold; } "
+        "QPushButton:hover { background-color: #DC3C2D; color: #FFFFFF; }";
+
+    QString styleMissionActif =
+        "QPushButton { background-color: #2A6090; color: #FFFFFF; font-size: 13px; "
+        "font-family: Arial; text-align: left; padding: 10px 15px; border: none; "
+        "border-left: 3px solid #DC3C2D; font-weight: bold; } "
+        "QPushButton:hover { background-color: #2A6090; color: #FFFFFF; }";
+
+    // Remettre tout en normal
+    ui->btnDashboard->setStyleSheet(styleNormal);
+    ui->btnPersonnel->setStyleSheet(styleNormal);
+    ui->btnVehicules->setStyleSheet(styleNormal);
+    ui->btnMissions->setStyleSheet(styleNormal);
+
+    // Activer le bon
+    if (boutonActif == "dashboard")
+        ui->btnDashboard->setStyleSheet(styleActif);
+    else if (boutonActif == "missions")
+        ui->btnMissions->setStyleSheet(styleMissionActif);
+}
+
+// =====================================================================
+//  NAVIGATION : slots boutons sidebar
+// =====================================================================
+void MainWindow::on_btnDashboard_clicked()
+{
+    allerPageDashboard();
+}
+
+void MainWindow::on_btnMissions_clicked()
+{
+    allerPageMissions();
+}
+
+void MainWindow::on_btnPersonnel_clicked()
+{
+    QMessageBox::information(this, "Navigation",
+        "Module Personnel : a integrer dans votre equipe.");
+}
+
+void MainWindow::on_btnVehicules_clicked()
+{
+    QMessageBox::information(this, "Navigation",
+        "Module Vehicules : a integrer dans votre equipe.");
+}
+
+void MainWindow::on_btnQuitter_clicked()
+{
+    QMessageBox::StandardButton rep = QMessageBox::question(this, "Quitter",
+        "Voulez-vous vraiment quitter l'application ?",
+        QMessageBox::Yes | QMessageBox::No);
+    if (rep == QMessageBox::Yes)
+        QApplication::quit();
+}
+
+// =====================================================================
+//  NAVIGATION : boutons raccourcis Dashboard
+// =====================================================================
+void MainWindow::on_btnDashPersonnel_clicked()
+{
+    on_btnPersonnel_clicked();
+}
+
+void MainWindow::on_btnDashVehicules_clicked()
+{
+    on_btnVehicules_clicked();
+}
+
+void MainWindow::on_btnDashStats_clicked()
+{
+    on_btnStatistiques_clicked();
+}
+
+void MainWindow::on_btnVoirDetails_clicked()
+{
+    allerPageMissions();
+}
+
+// =====================================================================
+//  DASHBOARD : mise a jour des KPIs et barres
+// =====================================================================
+void MainWindow::mettreAJourDashboard()
+{
+    // --- Personnel ---
+    int totalPersonnel = 0, disponiblesPersonnel = 0, enMissionPersonnel = 0;
+    QSqlQuery qPerso("SELECT COUNT(*) FROM personnel");
+    if (qPerso.next()) totalPersonnel = qPerso.value(0).toInt();
+
+    QSqlQuery qPD("SELECT COUNT(*) FROM personnel WHERE LOWER(disponibilite)='disponible'");
+    if (qPD.next()) disponiblesPersonnel = qPD.value(0).toInt();
+
+    QSqlQuery qPM("SELECT COUNT(*) FROM personnel WHERE LOWER(disponibilite)='en mission'");
+    if (qPM.next()) enMissionPersonnel = qPM.value(0).toInt();
+
+    ui->lblKpiPersonnelVal->setText(QString::number(totalPersonnel));
+    ui->lblKpiPersonnelSub->setText("Disponibles : " + QString::number(disponiblesPersonnel));
+
+    if (totalPersonnel > 0) {
+        ui->progPersonnelDispo->setMaximum(totalPersonnel);
+        ui->progPersonnelDispo->setValue(disponiblesPersonnel);
+        ui->progPersonnelMission->setMaximum(totalPersonnel);
+        ui->progPersonnelMission->setValue(enMissionPersonnel);
+    } else {
+        ui->progPersonnelDispo->setValue(0);
+        ui->progPersonnelMission->setValue(0);
+    }
+    ui->lblDispoPersonnelRatio->setText(
+        QString::number(disponiblesPersonnel) + "/" + QString::number(totalPersonnel));
+    ui->lblMissionPersonnelRatio->setText(
+        QString::number(enMissionPersonnel) + "/" + QString::number(totalPersonnel));
+
+    // --- Vehicules ---
+    int totalVehicules = 0, disponiblesVehicules = 0, maintenanceVehicules = 0;
+    QSqlQuery qVeh("SELECT COUNT(*) FROM vehicule");
+    if (qVeh.next()) totalVehicules = qVeh.value(0).toInt();
+
+    QSqlQuery qVD("SELECT COUNT(*) FROM vehicule WHERE LOWER(disponibilite)='disponible'");
+    if (qVD.next()) disponiblesVehicules = qVD.value(0).toInt();
+
+    QSqlQuery qVM("SELECT COUNT(*) FROM vehicule WHERE LOWER(etat) LIKE '%mainten%'");
+    if (qVM.next()) maintenanceVehicules = qVM.value(0).toInt();
+
+    ui->lblKpiVehiculesVal->setText(QString::number(totalVehicules));
+    ui->lblKpiVehiculesSub->setText("Disponibles : " + QString::number(disponiblesVehicules));
+
+    if (totalVehicules > 0) {
+        ui->progVehiculesDispo->setMaximum(totalVehicules);
+        ui->progVehiculesDispo->setValue(disponiblesVehicules);
+        ui->progVehiculesMaintenance->setMaximum(totalVehicules);
+        ui->progVehiculesMaintenance->setValue(maintenanceVehicules);
+    } else {
+        ui->progVehiculesDispo->setValue(0);
+        ui->progVehiculesMaintenance->setValue(0);
+    }
+    ui->lblDispoVehiculesRatio->setText(
+        QString::number(disponiblesVehicules) + "/" + QString::number(totalVehicules));
+    ui->lblMaintenanceVehiculesRatio->setText(
+        QString::number(maintenanceVehicules) + "/" + QString::number(totalVehicules));
+
+    // --- Alertes ---
+    int nbAlertes = maintenanceVehicules;
+    // Vehicules dont la date de maintenance est dans moins de 30 jours
+    QSqlQuery qDateMaint("SELECT COUNT(*) FROM vehicule "
+                         "WHERE date_maintenance IS NOT NULL "
+                         "AND date_maintenance <= SYSDATE + 30");
+    if (qDateMaint.next()) nbAlertes += qDateMaint.value(0).toInt();
+
+    ui->lblKpiAlertesVal->setText(QString::number(nbAlertes));
+
+    // Alertes liste
+    QString alertesText;
+    QSqlQuery qAl("SELECT immatriculation, TO_CHAR(date_maintenance,'DD/MM') "
+                  "FROM vehicule WHERE date_maintenance IS NOT NULL "
+                  "AND date_maintenance <= SYSDATE + 60 "
+                  "ORDER BY date_maintenance");
+    while (qAl.next()) {
+        alertesText += QString("• Vehicule %1 : maintenance le %2\n")
+                       .arg(qAl.value(0).toString())
+                       .arg(qAl.value(1).toString());
+    }
+    if (alertesText.isEmpty())
+        alertesText = "Aucune alerte vehicule imminente";
+    ui->lblAlertesListe->setText(alertesText);
+
+    // --- Detection surcharge ---
+    int seuil = ui->spinSeuil->value();
+    int chargeMax = (totalPersonnel > 0)
+        ? qRound(enMissionPersonnel * 100.0 / totalPersonnel) : 0;
+
+    ui->lblChargeMax->setText("Charge maximale : " + QString::number(chargeMax) + " %");
+
+    if (chargeMax >= seuil) {
+        ui->lblSurchargeStatus->setText("⚠ Personnel en surcharge !");
+        ui->lblOperationnel->setText("⚠ Charge critique !");
+        ui->lblOperationnel->setStyleSheet(
+            "QLabel { font-size: 12px; color: #DC3C2D; font-weight: bold; font-family: Arial; }");
+    } else {
+        ui->lblSurchargeStatus->setText("Aucun personnel en surcharge");
+        ui->lblOperationnel->setText("✔ Charge operationnelle normale");
+        ui->lblOperationnel->setStyleSheet(
+            "QLabel { font-size: 12px; color: #27AE60; font-weight: bold; font-family: Arial; }");
+    }
+}
+
+// =====================================================================
+//  CONTROLE DE SAISIE : styles visuels
+// =====================================================================
 void MainWindow::setStyleValide(QWidget *widget)
 {
     widget->setStyleSheet(
-        "border: 2px solid #27AE60; border-radius: 4px; padding: 6px 10px; "
-        "background-color: #F0FFF0; font-size: 12px; font-family: Arial;"
+        "border: 2px solid #27AE60; border-radius: 4px; padding: 5px 8px; "
+        "background-color: #F0FFF0; font-size: 11px; font-family: Arial;"
     );
 }
 
 void MainWindow::setStyleInvalide(QWidget *widget)
 {
     widget->setStyleSheet(
-        "border: 2px solid #DC3C2D; border-radius: 4px; padding: 6px 10px; "
-        "background-color: #FDE8E8; font-size: 12px; font-family: Arial;"
+        "border: 2px solid #DC3C2D; border-radius: 4px; padding: 5px 8px; "
+        "background-color: #FDE8E8; font-size: 11px; font-family: Arial;"
     );
 }
 
 void MainWindow::resetStylesFormulaire()
 {
     QString styleNormal =
-        "border: 1px solid #D0D0D0; border-radius: 4px; padding: 6px 10px; "
-        "background-color: #F9F9F9; font-size: 12px; font-family: Arial;";
+        "border: 1px solid #D0D0D0; border-radius: 4px; padding: 5px 8px; "
+        "background-color: #F9F9F9; font-size: 11px; font-family: Arial;";
     ui->lineId->setStyleSheet(styleNormal);
     ui->lineIntitule->setStyleSheet(styleNormal);
     ui->lineLieu->setStyleSheet(styleNormal);
     ui->textDescription->setStyleSheet(styleNormal);
 }
 
-// --- Controle de saisie : validation globale ---
+// =====================================================================
+//  CONTROLE DE SAISIE : validation globale
+// =====================================================================
 bool MainWindow::validerFormulaire(bool idObligatoire)
 {
     bool valide = true;
@@ -87,7 +299,6 @@ bool MainWindow::validerFormulaire(bool idObligatoire)
     // --- Controle ID ---
     QString idText = ui->lineId->text().trimmed();
     if (idObligatoire) {
-        // Pour modifier/supprimer : ID obligatoire
         if (idText.isEmpty()) {
             erreurs += "• L'ID est obligatoire pour cette operation.\n";
             setStyleInvalide(ui->lineId);
@@ -104,7 +315,6 @@ bool MainWindow::validerFormulaire(bool idObligatoire)
             }
         }
     } else {
-        // Pour ajouter : ID optionnel, mais s'il est saisi il doit etre valide
         if (!idText.isEmpty()) {
             bool ok;
             int id = idText.toInt(&ok);
@@ -128,12 +338,11 @@ bool MainWindow::validerFormulaire(bool idObligatoire)
         erreurs += "• L'intitule doit contenir au moins 3 caracteres.\n";
         setStyleInvalide(ui->lineIntitule);
         valide = false;
-    } else if (intitule.length() > 200) {
-        erreurs += "• L'intitule ne doit pas depasser 200 caracteres.\n";
+    } else if (intitule.length() > 100) {
+        erreurs += "• L'intitule ne doit pas depasser 100 caracteres.\n";
         setStyleInvalide(ui->lineIntitule);
         valide = false;
     } else {
-        // Verifier qu'il ne contient pas uniquement des chiffres
         QRegularExpression reChiffresSeuls("^[0-9]+$");
         if (reChiffresSeuls.match(intitule).hasMatch()) {
             erreurs += "• L'intitule ne peut pas etre compose uniquement de chiffres.\n";
@@ -154,8 +363,8 @@ bool MainWindow::validerFormulaire(bool idObligatoire)
         erreurs += "• Le lieu doit contenir au moins 3 caracteres.\n";
         setStyleInvalide(ui->lineLieu);
         valide = false;
-    } else if (lieu.length() > 200) {
-        erreurs += "• Le lieu ne doit pas depasser 200 caracteres.\n";
+    } else if (lieu.length() > 100) {
+        erreurs += "• Le lieu ne doit pas depasser 100 caracteres.\n";
         setStyleInvalide(ui->lineLieu);
         valide = false;
     } else {
@@ -165,7 +374,6 @@ bool MainWindow::validerFormulaire(bool idObligatoire)
     // --- Controle Date ---
     QDate dateMission = ui->dateEdit->date();
     QDate aujourdhui = QDate::currentDate();
-    // La date ne doit pas etre trop ancienne (plus de 1 an)
     if (dateMission < aujourdhui.addYears(-1)) {
         erreurs += "• La date de mission ne peut pas etre anterieure de plus d'un an.\n";
         valide = false;
@@ -182,7 +390,6 @@ bool MainWindow::validerFormulaire(bool idObligatoire)
         setStyleValide(ui->textDescription);
     }
 
-    // --- Affichage des erreurs ---
     if (!valide) {
         QMessageBox::warning(this, "Erreur de saisie",
             "Veuillez corriger les erreurs suivantes :\n\n" + erreurs);
@@ -191,16 +398,15 @@ bool MainWindow::validerFormulaire(bool idObligatoire)
     return valide;
 }
 
-// --- CRUD : Ajouter ---
+// =====================================================================
+//  CRUD : Ajouter
+// =====================================================================
 void MainWindow::on_btnAjouter_clicked()
 {
-    // Controle de saisie complet
-    if (!validerFormulaire(false)) {
-        return;
-    }
+    if (!validerFormulaire(false)) return;
 
-    // ID: si l'utilisateur l'a saisi => on l'utilise, sinon 0 (auto par trigger)
-    int idSaisi = ui->lineId->text().trimmed().isEmpty() ? 0 : ui->lineId->text().trimmed().toInt();
+    int idSaisi = ui->lineId->text().trimmed().isEmpty()
+                  ? 0 : ui->lineId->text().trimmed().toInt();
 
     Mission m(
         idSaisi,
@@ -220,7 +426,6 @@ void MainWindow::on_btnAjouter_clicked()
         viderFormulaire();
         resetStylesFormulaire();
     } else {
-        // Afficher l'erreur SQL exacte pour diagnostic
         QSqlQuery testQ;
         testQ.exec("SELECT 1 FROM MISSION WHERE ROWNUM=1");
         QString erreur = testQ.lastError().text();
@@ -230,13 +435,12 @@ void MainWindow::on_btnAjouter_clicked()
     }
 }
 
-// --- CRUD : Modifier ---
+// =====================================================================
+//  CRUD : Modifier
+// =====================================================================
 void MainWindow::on_btnModifier_clicked()
 {
-    // Controle de saisie complet (ID obligatoire pour modifier)
-    if (!validerFormulaire(true)) {
-        return;
-    }
+    if (!validerFormulaire(true)) return;
 
     Mission m(
         ui->lineId->text().toInt(),
@@ -259,7 +463,9 @@ void MainWindow::on_btnModifier_clicked()
     }
 }
 
-// --- CRUD : Supprimer ---
+// =====================================================================
+//  CRUD : Supprimer
+// =====================================================================
 void MainWindow::on_btnSupprimer_clicked()
 {
     QString idText = ui->lineId->text().trimmed();
@@ -277,8 +483,10 @@ void MainWindow::on_btnSupprimer_clicked()
         setStyleInvalide(ui->lineId);
         return;
     }
+
     QMessageBox::StandardButton reply = QMessageBox::question(this,
-        "Confirmation", "Etes-vous sur de vouloir supprimer la mission #" + QString::number(id) + " ?",
+        "Confirmation",
+        "Etes-vous sur de vouloir supprimer la mission #" + QString::number(id) + " ?",
         QMessageBox::Yes | QMessageBox::No);
 
     if (reply == QMessageBox::Yes) {
@@ -294,7 +502,9 @@ void MainWindow::on_btnSupprimer_clicked()
     }
 }
 
-// --- Selection dans le tableau ---
+// =====================================================================
+//  Selection dans le tableau
+// =====================================================================
 void MainWindow::on_tableMissions_clicked(const QModelIndex &index)
 {
     if (!index.isValid()) return;
@@ -325,7 +535,9 @@ void MainWindow::on_tableMissions_clicked(const QModelIndex &index)
     ui->textDescription->setPlainText(model->data(model->index(row, 7)).toString());
 }
 
-// --- Recherche ---
+// =====================================================================
+//  Recherche
+// =====================================================================
 void MainWindow::on_lineRecherche_textChanged(const QString &text)
 {
     Mission m;
@@ -339,7 +551,9 @@ void MainWindow::on_lineRecherche_textChanged(const QString &text)
     ui->lblNbMissions->setText(QString::number(model->rowCount()) + " mission(s) affichee(s)");
 }
 
-// --- Tri ---
+// =====================================================================
+//  Tri
+// =====================================================================
 void MainWindow::on_comboTri_currentIndexChanged(int index)
 {
     Mission m;
@@ -347,7 +561,9 @@ void MainWindow::on_comboTri_currentIndexChanged(int index)
     ui->tableMissions->setModel(model);
 }
 
-// --- Priorisation automatique ---
+// =====================================================================
+//  Priorisation automatique
+// =====================================================================
 void MainWindow::on_btnPriorisation_clicked()
 {
     Mission m;
@@ -362,7 +578,9 @@ void MainWindow::on_btnPriorisation_clicked()
     }
 }
 
-// --- Proposition d'affectation ---
+// =====================================================================
+//  Proposition d'affectation
+// =====================================================================
 void MainWindow::on_btnAffectation_clicked()
 {
     if (ui->lineId->text().isEmpty()) {
@@ -377,7 +595,9 @@ void MainWindow::on_btnAffectation_clicked()
     QMessageBox::information(this, "Proposition d'affectation", message);
 }
 
-// --- Export PDF ---
+// =====================================================================
+//  Export PDF
+// =====================================================================
 void MainWindow::on_btnExportPDF_clicked()
 {
     QString fileName = QFileDialog::getSaveFileName(this, "Exporter en PDF",
@@ -391,7 +611,8 @@ void MainWindow::on_btnExportPDF_clicked()
     QTextDocument doc;
     QString html = "<h2 style='color:#1F4E79;'>Smart Fire Station - Liste des Missions</h2>";
     html += "<p>Date d'export : " + QDate::currentDate().toString("dd/MM/yyyy") + "</p>";
-    html += "<table border='1' cellpadding='5' cellspacing='0' style='border-collapse:collapse; width:100%;'>";
+    html += "<table border='1' cellpadding='5' cellspacing='0' "
+            "style='border-collapse:collapse; width:100%;'>";
     html += "<tr style='background-color:#1F4E79; color:white;'>"
             "<th>ID</th><th>Intitule</th><th>Type</th><th>Lieu</th>"
             "<th>Date</th><th>Priorite</th><th>Etat</th></tr>";
@@ -402,11 +623,9 @@ void MainWindow::on_btnExportPDF_clicked()
         QString rowColor = "";
         if (query.value(5).toString() == "Haute")
             rowColor = " style='background-color:#FDE8E8;'";
-
         html += "<tr" + rowColor + ">";
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < 7; i++)
             html += "<td>" + query.value(i).toString() + "</td>";
-        }
         html += "</tr>";
     }
     html += "</table>";
@@ -417,13 +636,14 @@ void MainWindow::on_btnExportPDF_clicked()
     QMessageBox::information(this, "Export", "Export PDF realise avec succes !");
 }
 
-// --- Statistiques (texte detaille) ---
+// =====================================================================
+//  Statistiques (texte detaille)
+// =====================================================================
 void MainWindow::on_btnStatistiques_clicked()
 {
     Mission m;
     QString stats = "Statistiques des Missions\n";
     stats += "===========================\n\n";
-
     stats += "Total : " + QString::number(m.compterTotal()) + " mission(s)\n\n";
 
     stats += "Par etat :\n";
@@ -438,34 +658,31 @@ void MainWindow::on_btnStatistiques_clicked()
     stats += "   Basse  : " + QString::number(m.compterParPriorite("Basse")) + "\n";
 
     stats += "\nPar type d'intervention :\n";
-    QSqlQuery qType("SELECT TYPE_INTERVENTION, COUNT(*) FROM MISSION GROUP BY TYPE_INTERVENTION");
+    QSqlQuery qType("SELECT TYPE_INTERVENTION, COUNT(*) FROM MISSION "
+                    "GROUP BY TYPE_INTERVENTION");
     while (qType.next()) {
-        stats += "   " + qType.value(0).toString() + " : " + qType.value(1).toString() + "\n";
+        stats += "   " + qType.value(0).toString()
+               + " : " + qType.value(1).toString() + "\n";
     }
 
     QMessageBox::information(this, "Statistiques", stats);
 }
 
-// --- Graphique donut par type d'intervention ---
+// =====================================================================
+//  Graphique donut par type d'intervention
+// =====================================================================
 void MainWindow::mettreAJourGraphique()
 {
-    // Palette de couleurs theme bleu/rouge
     QList<QColor> couleurs = {
-        QColor("#1F4E79"),  // Bleu fonce
-        QColor("#DC3C2D"),  // Rouge
-        QColor("#2A6090"),  // Bleu moyen
-        QColor("#E8A317"),  // Orange
-        QColor("#27AE60"),  // Vert
-        QColor("#8E44AD"),  // Violet
-        QColor("#16A085"),  // Turquoise
+        QColor("#1F4E79"), QColor("#DC3C2D"), QColor("#2A6090"),
+        QColor("#E8A317"), QColor("#27AE60"), QColor("#8E44AD"), QColor("#16A085"),
     };
 
-    // Recuperer les donnees par TYPE_INTERVENTION
     QSqlQuery query("SELECT TYPE_INTERVENTION, COUNT(*) AS NB "
                     "FROM MISSION GROUP BY TYPE_INTERVENTION ORDER BY NB DESC");
 
     QPieSeries *series = new QPieSeries();
-    series->setHoleSize(0.42);  // Donut
+    series->setHoleSize(0.42);
 
     int total = 0;
     QList<QPair<QString, int>> donnees;
@@ -477,7 +694,6 @@ void MainWindow::mettreAJourGraphique()
         donnees.append(qMakePair(type, nb));
     }
 
-    // Si aucune donnee
     if (total == 0) {
         QPieSlice *sliceVide = series->append("Aucune mission", 1);
         sliceVide->setColor(QColor("#E0E0E0"));
@@ -492,14 +708,13 @@ void MainWindow::mettreAJourGraphique()
             slice->setLabelVisible(false);
         }
 
-        // Legende HTML
         QString legendeHtml;
         for (int i = 0; i < donnees.size(); i++) {
             int pct = (total > 0) ? qRound(donnees[i].second * 100.0 / total) : 0;
             QString color = couleurs[i % couleurs.size()].name();
             legendeHtml += QString(
-                "<span style='background-color:%1; color:%1; font-size:14px;'>&#9632;</span> "
-                "<span style='font-size:11px; color:#333;'>%2 %3 (%4%%)</span><br/>")
+                "<span style='background-color:%1; color:%1; font-size:13px;'>&#9632;</span> "
+                "<span style='font-size:10px; color:#333;'>%2 %3 (%4%)</span><br/>")
                 .arg(color)
                 .arg(donnees[i].first)
                 .arg(donnees[i].second)
@@ -508,7 +723,6 @@ void MainWindow::mettreAJourGraphique()
         ui->lblLegende->setText(legendeHtml);
     }
 
-    // Creer le chart
     QChart *chart = new QChart();
     chart->addSeries(series);
     chart->setTitle("");
@@ -517,11 +731,6 @@ void MainWindow::mettreAJourGraphique()
     chart->setMargins(QMargins(0, 0, 0, 0));
     chart->setBackgroundRoundness(0);
 
-    // Texte central (total)
-    // On utilise un label superpose
-    // -> on ajoute un label sur le QChartView plus bas
-
-    // Creer ou recycler le QChartView
     if (m_chartView) {
         delete m_chartView;
         m_chartView = nullptr;
@@ -530,40 +739,34 @@ void MainWindow::mettreAJourGraphique()
     m_chartView = new QChartView(chart);
     m_chartView->setRenderHint(QPainter::Antialiasing);
     m_chartView->setStyleSheet("background: transparent; border: none;");
-    m_chartView->setMinimumHeight(190);
+    m_chartView->setMinimumHeight(170);
 
-    // Ajouter dans le placeholder
     QLayout *lay = ui->chartPlaceholder->layout();
-    // Supprimer les anciens widgets
     QLayoutItem *child;
     while ((child = lay->takeAt(0)) != nullptr) {
         if (child->widget()) child->widget()->deleteLater();
         delete child;
     }
 
-    // Conteneur avec label central
     QWidget *container = new QWidget();
     container->setStyleSheet("background: transparent;");
     QVBoxLayout *vl = new QVBoxLayout(container);
     vl->setContentsMargins(0, 0, 0, 0);
     vl->addWidget(m_chartView);
 
-    // Label total au centre (superpose via position absolue)
     QLabel *lblTotal = new QLabel(container);
     lblTotal->setText(QString("<div style='text-align:center; color:#1F4E79; "
-                              "font-size:18px; font-weight:bold; font-family:Arial;'>%1</div>"
+                              "font-size:16px; font-weight:bold; font-family:Arial;'>%1</div>"
                               "<div style='text-align:center; color:#666; "
                               "font-size:9px; font-family:Arial;'>TOTAL</div>")
                       .arg(total));
     lblTotal->setAlignment(Qt::AlignCenter);
     lblTotal->setStyleSheet("background: transparent; border: none;");
     lblTotal->setAttribute(Qt::WA_TransparentForMouseEvents);
-    // Positionner au centre du donut apres affichage
-    lblTotal->setGeometry(80, 60, 80, 50);
+    lblTotal->setGeometry(70, 55, 80, 50);
 
     lay->addWidget(container);
 
-    // Repositionner le label total au centre une fois affiche
     QObject::connect(chart, &QChart::plotAreaChanged, [lblTotal](const QRectF &plotArea) {
         QPointF center = plotArea.center();
         int w = 80, h = 50;
@@ -575,7 +778,9 @@ void MainWindow::mettreAJourGraphique()
     });
 }
 
-// --- Helpers ---
+// =====================================================================
+//  Helpers
+// =====================================================================
 void MainWindow::rafraichirTableau()
 {
     Mission m;

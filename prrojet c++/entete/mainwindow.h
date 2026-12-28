@@ -26,6 +26,17 @@ private slots:
     // Navigation
     void on_btnDashboard_clicked();
     void on_btnMissions_clicked();
+    void on_btnPersonnel_clicked();
+    void on_btnVehicules_clicked();
+    void on_btnStatistiques_clicked();
+    void on_btnExportPDF_clicked();
+    void on_btnQuitter_clicked();
+
+    // Boutons dashboard raccourcis
+    void on_btnDashPersonnel_clicked();
+    void on_btnDashVehicules_clicked();
+    void on_btnDashStats_clicked();
+    void on_btnVoirDetails_clicked();
 
     // CRUD Missions
     void on_btnAjouter_clicked();
@@ -43,19 +54,23 @@ private slots:
     void on_btnPriorisation_clicked();
     void on_btnAffectation_clicked();
 
-    // Export
-    void on_btnExportPDF_clicked();
-
-    // Statistiques
-    void on_btnStatistiques_clicked();
-
 private:
     Ui::MainWindow *ui;
     Mission m_mission;
     QChartView *m_chartView;
+
+    // Navigation helpers
+    void allerPageDashboard();
+    void allerPageMissions();
+    void mettreAJourStyleBoutonActif(const QString &boutonActif);
+
+    // Missions helpers
     void rafraichirTableau();
     void viderFormulaire();
     void mettreAJourGraphique();
+
+    // Dashboard helpers
+    void mettreAJourDashboard();
 
     // Controle de saisie
     bool validerFormulaire(bool idObligatoire = false);
