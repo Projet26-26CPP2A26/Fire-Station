@@ -21,10 +21,7 @@ SOURCES += \
     Personnel/personnel.cpp \
     Personnel/pointage.cpp \
     Vehicles/vehicule.cpp \
-    Vehicles/maintenancemail.cpp \
-    Vehicles/rfidmanager.cpp \
-    Vehicles/rfidservice.cpp \
-    Vehicles/rfiddialog.cpp \
+    Vehicles/rfid.cpp \
     Missions/mission.cpp \
     Missions/missionswidget.cpp
 
@@ -36,11 +33,7 @@ HEADERS += \
     Personnel/personnel.h \
     Personnel/pointage.h \
     Vehicles/vehicule.h \
-    Vehicles/maintenancemail.h \
-    Vehicles/rfidprotocol.h \
-    Vehicles/rfidmanager.h \
-    Vehicles/rfidservice.h \
-    Vehicles/rfiddialog.h \
+    Vehicles/rfid.h \
     Missions/mission.h \
     Missions/missionswidget.h
 
