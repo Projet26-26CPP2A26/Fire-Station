@@ -1,11 +1,8 @@
-# Qt Creator & build outputs
 build/
 **/build/
-build-*/
 .qtcreator/
 **/.qtcreator/
-*.pro.user
-*.pro.user.*
+*.pro.user*
 .qmake.stash
 Makefile*
 ui_*.h
@@ -14,16 +11,7 @@ moc_*.h
 qrc_*.cpp
 object_script.*
 *.o
-*.obj
 *.exe
 *.dll
 *.a
-*.pdb
-*.ilk
-
-# Local runtime DB config (never commit credentials)
 database_config.ini
-
-# OS files
-.DS_Store
-Thumbs.db
