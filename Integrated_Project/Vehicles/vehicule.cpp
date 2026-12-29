@@ -601,7 +601,9 @@ void VehiclesWidget::setupRfid()
 
     connect(configurerRfid, &QPushButton::clicked, this, &VehiclesWidget::ouvrirRfid);
     connect(m_rfid, &RfidManager::uidRecu, this, &VehiclesWidget::traiterUidRfid);
+    connect(m_rfid, &RfidManager::idBadgeRecu, this, &VehiclesWidget::badgeIdFrameReceived);
     connect(m_rfid, &RfidManager::connexionChangee, this, &VehiclesWidget::majEtatRfid);
+    connect(m_rfid, &RfidManager::connexionChangee, this, &VehiclesWidget::sharedSerialChanged);
     connect(m_rfid, &RfidManager::arduinoPret, this, [this]() {
         emit statusMessage(QStringLiteral("Arduino RC522 prêt sur ") + m_rfid->portActuel() + QStringLiteral("."), 5000);
     });
@@ -623,6 +625,16 @@ void VehiclesWidget::setupRfid()
     if (!QCoreApplication::arguments().contains(QStringLiteral("--no-serial")))
         m_rfid->connecterAutomatiquement();
     majEtatRfid(m_rfid->estConnecte(), m_rfid->portActuel());
+}
+
+bool VehiclesWidget::sharedSerialConnected() const
+{
+    return m_rfid && m_rfid->estConnecte();
+}
+
+QString VehiclesWidget::sharedSerialPort() const
+{
+    return m_rfid ? m_rfid->portActuel() : QString();
 }
 
 void VehiclesWidget::majEtatRfid(bool connecte, const QString &port)

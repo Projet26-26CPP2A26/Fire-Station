@@ -392,6 +392,15 @@ void SmartFireStationWindow::connectModules()
 
     connect(m_vehiclesWidget, &VehiclesWidget::backToDashboardRequested, this, [this]() { goToPage(PageDashboard); });
 
+    // Shared Arduino Uno USB serial routing:
+    // ONE cable serves Vehicles RFID (UID:...) AND Personnel Keypad Pointage (ID:...)
+    connect(m_vehiclesWidget, &VehiclesWidget::badgeIdFrameReceived,
+            m_personnelWidget, &PersonnelWidget::receiveSharedBadgeFrame);
+    connect(m_vehiclesWidget, &VehiclesWidget::sharedSerialChanged,
+            m_personnelWidget, &PersonnelWidget::setSharedSerialState);
+    if (m_vehiclesWidget->sharedSerialConnected())
+        m_personnelWidget->setSharedSerialState(true, m_vehiclesWidget->sharedSerialPort());
+
     // Cross-module automatic synchronization
     connect(m_personnelWidget, &PersonnelWidget::personnelChanged, this, [this]() {
         m_missionsWidget->refreshResourceCombos();

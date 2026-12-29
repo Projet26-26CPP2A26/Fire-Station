@@ -1488,42 +1488,59 @@ void PersonnelWidget::mettreAJourStatistiques()
     if (m_statAvailabilityValue) m_statAvailabilityValue->setText(QStringLiteral("%1 %").arg(pctDispo));
 }
 
+void PersonnelWidget::ensurePointageDialog()
+{
+    if (m_pointageDialog)
+        return;
+
+    m_pointageDialog = new QDialog(this);
+    m_pointageDialog->setWindowTitle(QStringLiteral("Registre de présence — Pointage Arduino"));
+    m_pointageDialog->resize(1020, 680);
+    m_pointageDialog->setMinimumSize(860, 560);
+
+    QVBoxLayout *lay = new QVBoxLayout(m_pointageDialog);
+    lay->setContentsMargins(0, 0, 0, 0);
+    lay->setSpacing(0);
+
+    m_pointageWidget = new PointageWidget(m_pointageDialog);
+    lay->addWidget(m_pointageWidget, 1);
+
+    QHBoxLayout *footer = new QHBoxLayout();
+    footer->setContentsMargins(20, 8, 20, 12);
+    footer->addStretch();
+    QPushButton *btnFermer = new QPushButton(QStringLiteral("Fermer"));
+    btnFermer->setProperty("class", QStringLiteral("btnSecondary"));
+    btnFermer->setCursor(Qt::PointingHandCursor);
+    connect(btnFermer, &QPushButton::clicked, m_pointageDialog, &QDialog::hide);
+    footer->addWidget(btnFermer);
+    lay->addLayout(footer);
+
+    connect(m_pointageWidget, &PointageWidget::statusMessage, this, &PersonnelWidget::statusMessage);
+    connect(m_pointageWidget, &PointageWidget::pointageRecorded, this, [this]() {
+        rafraichir();
+        emit personnelChanged();
+    });
+}
+
 void PersonnelWidget::ouvrirPointage()
 {
-    if (!m_pointageDialog) {
-        m_pointageDialog = new QDialog(this);
-        m_pointageDialog->setWindowTitle(QStringLiteral("Registre de présence — Pointage Arduino"));
-        m_pointageDialog->resize(1020, 680);
-        m_pointageDialog->setMinimumSize(860, 560);
-
-        QVBoxLayout *lay = new QVBoxLayout(m_pointageDialog);
-        lay->setContentsMargins(0, 0, 0, 0);
-        lay->setSpacing(0);
-
-        m_pointageWidget = new PointageWidget(m_pointageDialog);
-        lay->addWidget(m_pointageWidget, 1);
-
-        QHBoxLayout *footer = new QHBoxLayout();
-        footer->setContentsMargins(20, 8, 20, 12);
-        footer->addStretch();
-        QPushButton *btnFermer = new QPushButton(QStringLiteral("Fermer"));
-        btnFermer->setProperty("class", QStringLiteral("btnSecondary"));
-        btnFermer->setCursor(Qt::PointingHandCursor);
-        connect(btnFermer, &QPushButton::clicked, m_pointageDialog, &QDialog::hide);
-        footer->addWidget(btnFermer);
-        lay->addLayout(footer);
-
-        connect(m_pointageWidget, &PointageWidget::statusMessage, this, &PersonnelWidget::statusMessage);
-        connect(m_pointageWidget, &PointageWidget::pointageRecorded, this, [this]() {
-            rafraichir();
-            emit personnelChanged();
-        });
-    }
-
+    ensurePointageDialog();
     m_pointageWidget->refreshView();
     m_pointageDialog->show();
     m_pointageDialog->raise();
     m_pointageDialog->activateWindow();
+}
+
+void PersonnelWidget::receiveSharedBadgeFrame(const QString &frame)
+{
+    ensurePointageDialog();
+    m_pointageWidget->traiterTrameSerie(frame);
+}
+
+void PersonnelWidget::setSharedSerialState(bool connected, const QString &port)
+{
+    ensurePointageDialog();
+    m_pointageWidget->setSharedSerialState(connected, port);
 }
 
 void PersonnelWidget::exporterPdf()

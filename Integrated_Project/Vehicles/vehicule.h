@@ -143,11 +143,15 @@ public:
     QList<Vehicule> vehicules() const { return m_vehicules; }
     StatCritere statVehiculesParEtat() const;
     StatCritere statVehiculesParDispo() const;
+    bool sharedSerialConnected() const;
+    QString sharedSerialPort() const;
 
 signals:
     void statusMessage(const QString &message, int timeoutMs = 5000);
     void vehiclesChanged();
     void backToDashboardRequested();
+    void badgeIdFrameReceived(const QString &frame);
+    void sharedSerialChanged(bool connected, const QString &port);
 
 private slots:
     void on_btnRetourVehicule_clicked();

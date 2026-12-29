@@ -6,7 +6,8 @@
  * a 9600 bauds. Le PC (Qt) retrouve l'agent et enregistre l'entree
  * ou la sortie dans Oracle.
  *
- * Cablage : lignes R1..R4  -> D9, D8, D7, D6
+ * Cablage (compatible avec le cablage partage Arduino_SmartFireStation) :
+ *           lignes R1..R4   -> A0, D8, D7, D6  (R1 sur A0 car D9 = RC522 RST)
  *           colonnes C1..C4 -> D5, D4, D3, D2
  */
 
@@ -24,8 +25,8 @@ char touches[LIGNES][COLONNES] = {
     {'*', '0', '#', 'D'}     // quatrieme ligne (* = effacer, # = valider)
 };
 
-// Branchement physique des broches de l'Arduino.
-byte brochesLignes[LIGNES]     = {9, 8, 7, 6};   // lignes R1..R4 -> D9, D8, D7, D6
+// Branchement physique des broches de l'Arduino (R1 sur A0 pour liberer D9 au RC522).
+byte brochesLignes[LIGNES]     = {A0, 8, 7, 6};  // lignes R1..R4 -> A0, D8, D7, D6
 byte brochesColonnes[COLONNES] = {5, 4, 3, 2};   // colonnes C1..C4 -> D5, D4, D3, D2
 
 // On cree le clavier avec sa disposition de touches et ses broches.

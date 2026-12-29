@@ -82,6 +82,8 @@ public:
     ~PointageWidget() override;
 
     void refreshView();
+    void traiterTrameSerie(const QString &ligne);
+    void setSharedSerialState(bool connected, const QString &port);
 
 signals:
     void statusMessage(const QString &message, int timeoutMs = 5000);
@@ -97,13 +99,14 @@ private slots:
 
 private:
     void construireInterface();
-    void traiterTrameSerie(const QString &ligne);
     void afficherResultatPointage(const PointageResultat &resultat);
     void mettreAJourEtatArduino(bool connecte, const QString &portName = QString(),
                                 const QString &erreur = QString());
 
     QSerialPort *m_serial;
     QByteArray m_serialBuffer;
+    bool m_sharedConnected = false;
+    QString m_sharedPort;
     QComboBox *m_comboPorts;
     QPushButton *m_btnRefreshPorts;
     QPushButton *m_btnConnecterArduino;

@@ -181,6 +181,8 @@ public:
     void refreshView();
     void afficherDroits();
     void ouvrirPointage();
+    void receiveSharedBadgeFrame(const QString &frame);
+    void setSharedSerialState(bool connected, const QString &port);
 
     // Standalone login dialog helper (returns true on authenticated user)
     static bool execLoginDialog(QWidget *parent, Personnel &authenticatedUser);
@@ -203,6 +205,7 @@ private slots:
 
 private:
     void construireInterface();
+    void ensurePointageDialog();
     bool lireFormulaire(Personnel &p, bool modification);
     int idSelectionne() const;
     void mettreAJourStatistiques();

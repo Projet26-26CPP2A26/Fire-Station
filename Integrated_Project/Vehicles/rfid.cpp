@@ -60,6 +60,8 @@ QList<RfidLineMessage> RfidLineParser::feed(const QByteArray &donnees)
             } else {
                 messages.append({RfidLineMessage::Uid, uid});
             }
+        } else if (ligne.startsWith("ID:")) {
+            messages.append({RfidLineMessage::BadgeId, QString::fromLatin1(ligne)});
         } else if (ligne.startsWith("ERR:")) {
             messages.append({RfidLineMessage::DeviceError,
                              "Arduino : " + QString::fromLatin1(ligne.mid(4))});
@@ -217,6 +219,9 @@ void RfidManager::lireDonnees()
             break;
         case RfidLineMessage::InvalidUid:
             emit uidInvalide(message.text);
+            break;
+        case RfidLineMessage::BadgeId:
+            emit idBadgeRecu(message.text);
             break;
         case RfidLineMessage::DeviceError:
             emit erreurCommunication(message.text);

@@ -48,7 +48,7 @@ class QTimer;
 
 struct RfidLineMessage
 {
-    enum Type { Uid, InvalidUid, DeviceError, Ready, Debug };
+    enum Type { Uid, InvalidUid, BadgeId, DeviceError, Ready, Debug };
     Type type;
     QString text;
 };
@@ -81,6 +81,7 @@ public:
 signals:
     void uidRecu(const QString &uid);
     void uidInvalide(const QString &message);
+    void idBadgeRecu(const QString &frame); // Ex: "ID:001" (clavier 4x4 partage)
     void scanIgnore(const QString &uid);
     void erreurCommunication(const QString &message);
     void connexionChangee(bool connecte, const QString &port);

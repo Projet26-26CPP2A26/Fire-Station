@@ -467,9 +467,37 @@ void PointageWidget::construireInterface()
 
 void PointageWidget::refreshView()
 {
-    if (!m_serial->isOpen())
+    if (!m_serial->isOpen() && !m_sharedConnected)
         rafraichirPortsSerie();
     rafraichirHistoriquePointage();
+}
+
+void PointageWidget::setSharedSerialState(bool connected, const QString &port)
+{
+    m_sharedConnected = connected;
+    m_sharedPort = port;
+
+    if (m_serial && m_serial->isOpen())
+        return; // Keep dedicated serial connection status if explicitly opened
+
+    if (connected) {
+        m_comboPorts->setEnabled(false);
+        m_btnRefreshPorts->setEnabled(false);
+        m_btnConnecterArduino->setEnabled(false);
+        m_btnConnecterArduino->setText(QStringLiteral("Port partagé actif"));
+        m_labelEtatArduino->setText(QStringLiteral("Statut : Connecté (partagé sur %1 · 9600 bauds)").arg(port));
+        m_labelEtatArduino->setStyleSheet(QStringLiteral("color: #2E7D32; font-weight: bold;"));
+        m_labelHardwareHint->setText(QStringLiteral(
+            "Un seul Arduino Uno alimente Véhicules (RFID RC522) et Personnel (Clavier 4×4) en même temps sur %1. "
+            "Tapez un code badge (1 à 6 chiffres) puis '#' sur le clavier.")
+                                         .arg(port));
+    } else {
+        m_comboPorts->setEnabled(true);
+        m_btnRefreshPorts->setEnabled(true);
+        m_btnConnecterArduino->setText(QStringLiteral("Connecter Arduino (USB)"));
+        mettreAJourEtatArduino(false);
+        rafraichirPortsSerie();
+    }
 }
 
 void PointageWidget::rafraichirPortsSerie()
